@@ -12,6 +12,7 @@ namespace Plume\Tests\Integration\Extension;
 use Plume\Core\Connection;
 use Plume\Extension\Pages;
 use Plume\PageKit\SectionKit;
+use Plume\PageMake\ThemePages;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageSource;
 use Plume\Proxy\SiteRegistration;
@@ -451,6 +452,19 @@ class PagesTest extends IntegrationTestCase {
 		$this->assertSame( 'text', PageSource::of( $page )['sections'][0]['type'] );
 		$this->assertSame( [], $again['links'] );
 		$this->assertSame( [ 'mailto:a@example.org' ], array_column( $again['contacts'], 'url' ) );
+	}
+
+	public function test_filling_a_page_without_header_and_footer_keeps_it_so_with_its_own_heading(): void {
+		switch_theme( 'twentytwentyfive' );
+		[ $page ] = $this->filled();
+		update_post_meta( $page, '_wp_page_template', ThemePages::BARE_TEMPLATE );
+
+		Pages::fill( $page, self::sections(), 'clear', [], [] );
+
+		$this->assertSame( ThemePages::BARE_TEMPLATE, get_post_meta( $page, '_wp_page_template', true ) );
+		$this->assertStringContainsString( '<h1', get_post( $page )->post_content );
+		// The theme's title is not printed above the page's own.
+		$this->assertSame( 1, substr_count( Pages::preview( [ 'post_id' => $page ] ), '<h1' ) );
 	}
 
 	public function test_a_page_somebody_has_worked_on_is_left_alone(): void {

@@ -40,6 +40,25 @@ final class PageTools {
 	private const DETAIL_MAX = 200;
 
 	/**
+	 * What the model does with a page that rests on another website, which nothing here can read.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const WORDS_FIRST = 'Plume cannot read other websites. When the page should take its words or facts from one and those words are not in the chat, do not write it: ask the person to paste them here. A link to put on the page, an address only mentioned in passing, or an address on this site changes nothing.';
+
+	/**
+	 * WORDS_FIRST, or where Plume can read a website, what to do with its address.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function words_first(): string {
+		return SitePage::is_on()
+			? 'When the page should take its words or facts from another website and those words are not in the chat, never write them yourself. If the user\'s latest message holds that page\'s address, call plan_page once with it in from_address and no sections: Plume reads that one page and writes the sections. Otherwise ask for the address or for the words to be pasted here. A link to put on the page, an address only mentioned in passing, or an address on this site changes nothing.'
+			: self::WORDS_FIRST;
+	}
+
+	/**
 	 * JSON Schema for one `to_check` item — `{label, text}` — shared across the page-change and
 	 * new-version tools and `plan_page` so the shape cannot drift between them.
 	 *
@@ -74,6 +93,8 @@ final class PageTools {
 		$rules = [
 			'Nothing is written yet. Call plan_page again with title, analysis, sections and to_check, following these rules.',
 			SectionList::guide(),
+			// After the guide, so that its placeholder words are not taken to cover a site nobody pasted.
+			self::words_first(),
 			SectionList::field_shapes(),
 			'If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.',
 			ThemePages::title_rule(),
@@ -103,15 +124,17 @@ final class PageTools {
 
 		$title   = is_string( $args['title'] ?? null ) ? trim( $args['title'] ) : '';
 		$from    = (int) ( $args['from_page'] ?? 0 );
+		$address = is_string( $args['from_address'] ?? null ) ? trim( $args['from_address'] ) : '';
 		$version = null;
-		if ( $from <= 0 && empty( $args['sections'] ) ) {
+		$site    = null;
+		if ( $from <= 0 && '' === $address && empty( $args['sections'] ) ) {
 			return [
 				'status' => 'page_rules',
 				'rules'  => self::rules(),
 			];
 		}
 		// A new version is named after its page when the model gives no usable name.
-		if ( $from <= 0 && ! PageMaker::title_is_usable( $title ) ) {
+		if ( $from <= 0 && '' === $address && ! PageMaker::title_is_usable( $title ) ) {
 			return [
 				/* translators: %d: the most characters a page title may have. */
 				'error' => \sprintf( \__( 'The title needs to be one line of plain words, at most %d characters.', 'plume' ), PageMaker::TITLE_MAX ),
@@ -120,12 +143,29 @@ final class PageTools {
 
 		$sections = $args['sections'] ?? null;
 		$to_check = $args['to_check'] ?? [];
-		if ( $from > 0 ) {
-			if ( ! empty( $sections ) ) {
-				return [ 'error' => \__( 'Send from_page or sections, not both.', 'plume' ) ];
+		if ( ( $from > 0 ? 1 : 0 ) + ( '' === $address ? 0 : 1 ) + ( empty( $sections ) ? 0 : 1 ) > 1 ) {
+			return [ 'error' => \__( 'Send only one of from_page, from_address or sections.', 'plume' ) ];
+		}
+		// Only in the person's own chat: a page written from elsewhere is asked for in their words.
+		$own_chat = null !== ToolCall::current_context() && \get_current_user_id() === $user_id;
+		if ( '' !== $address ) {
+			if ( ! $own_chat ) {
+				return [ 'error' => \__( 'A page from a website can only be written from the chat.', 'plume' ) ];
 			}
-			// Only in the person's own chat: the new version is written from their words.
-			if ( null === ToolCall::current_context() || \get_current_user_id() !== $user_id ) {
+			$site = SitePage::write( $address, ToolCall::request() );
+			if ( isset( $site['error'] ) ) {
+				return [
+					'error'        => $site['error'],
+					'credits_used' => $site['credits'],
+				];
+			}
+			$sections = $site['sections'];
+			$to_check = $site['to_check'];
+			// The chat's title was chosen before anything was read, so it holds nothing of the website's.
+			$title = PageMaker::title_is_usable( $title ) ? $title : \__( 'New page', 'plume' );
+		}
+		if ( $from > 0 ) {
+			if ( ! $own_chat ) {
 				return [ 'error' => \__( 'A new version of a page can only be written from the chat.', 'plume' ) ];
 			}
 			$version = NewVersion::write( $from, ToolCall::request() );
@@ -147,12 +187,18 @@ final class PageTools {
 		// Built once now, so that a list that cannot be built is refused while the model can still fix it.
 		$content = ( new SectionKit() )->page( [ 'sections' => $sections ], ThemePages::for_page()['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
-			return [ 'error' => $content->get_error_message() ];
+			// The reason can quote the page, and a website's words never reach the chat's model.
+			return null === $site
+				? [ 'error' => $content->get_error_message() ]
+				: [
+					'error'        => \__( 'The page could not be written. Nothing was made.', 'plume' ),
+					'credits_used' => $site['credits'],
+				];
 		}
 
 		// A new version of a light page stays light.
 		$light = DesignSettings::light( $args ) || ( $from > 0 && PageSource::light( $from ) );
-		$id    = PageList::add( $user_id, $title, (array) $sections, self::checks( $to_check, $content ), $light );
+		$id    = PageList::add( $user_id, $title, (array) $sections, self::checks( $to_check, $content ), $light, $site['host'] ?? $version['from_site'] ?? '' );
 
 		$result = [
 			'status'   => 'page_ready',
@@ -160,6 +206,13 @@ final class PageTools {
 			'title'    => $title,
 			'sections' => count( (array) $sections ),
 		];
+		if ( null !== $site ) {
+			$result['from_site']    = $site['host'];
+			$result['credits_used'] = $site['credits'];
+			if ( $site['cut'] ) {
+				$result['note'] = 'first_part_read';
+			}
+		}
 		if ( null !== $version ) {
 			$result['from']         = $version['from'];
 			$result['credits_used'] = $version['credits'];

@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\SiteCheck;
 
+use Plume\Extension\Api;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -47,18 +49,13 @@ final class LinkChecker {
 	private static array $asked = [];
 
 	/**
-	 * Whether outside addresses can be asked safely here: the request has to be tied to the address that
-	 * was checked, which needs cURL and no proxy in between.
+	 * Whether outside addresses can be asked safely here. Plume AI makes those requests, and an older one
+	 * cannot, so nothing outside the site is asked beside it.
 	 *
 	 * @since NEXT_VERSION
 	 */
 	public static function can_ask_outside(): bool {
-		// The test WordPress itself makes before it uses cURL. Without it, another way of asking would be
-		// used, and that looks the name up again.
-		return defined( 'CURLOPT_CONNECT_TO' )
-			&& class_exists( \WpOrg\Requests\Transport\Curl::class )
-			&& \WpOrg\Requests\Transport\Curl::test( [ \WpOrg\Requests\Capability::SSL => true ] )
-			&& ! ( new \WP_HTTP_Proxy() )->is_enabled();
+		return Api::supports( 'web.request' ) && Api::can_request_web();
 	}
 
 	/**
@@ -84,45 +81,32 @@ final class LinkChecker {
 				return self::answer( self::UNKNOWN );
 			}
 			$own = Address::is_own( $url );
-			$ip  = '';
-			if ( ! $own ) {
-				$parts = (array) \wp_parse_url( $url );
-				$host  = AddressGuard::normalise( (string) ( $parts['host'] ?? '' ) );
-				$port  = (int) ( $parts['port'] ?? ( 'http' === strtolower( $parts['scheme'] ?? '' ) ? 80 : 443 ) );
-				if ( '' === $host || ! in_array( $port, [ 80, 443, 8080 ], true ) ) {
-					return self::answer( self::UNKNOWN );
-				}
-				// Written into the link itself: nobody outside could open it, so nothing is asked.
-				if ( 0 === $hop && AddressGuard::never_opens( $host ) ) {
-					return self::answer( self::DEAD, 'local' );
-				}
-				$look = AddressGuard::look( $host );
-				if ( 'none' === $look['found'] ) {
-					// A second look-up, since one empty answer is not proof.
-					$look = AddressGuard::look( $host );
-					if ( 'none' === $look['found'] ) {
-						return self::answer( self::DEAD, 'gone' );
-					}
-				}
-				if ( 'public' !== $look['found'] || ! self::can_ask_outside() ) {
-					return self::answer( self::UNKNOWN );
-				}
-				$ip = $look['ip'];
-				// The request names the host as it was looked up.
-				$url = self::with_host( $url, $host );
-				// WordPress tidies some addresses before it asks, and reads an odd port such as `:443a` another way
-				// than PHP does. Only a plain one is asked, so what is asked is what was checked here.
-				if ( ! preg_match( '#^https?://(\[[^\]]*\]|[^/:?@\[\]\\\\]+)(:(80|443|8080))?([/?]|$)#D', $url )
-					|| \wp_kses_bad_protocol( $url, [ 'http', 'https' ] ) !== $url ) {
-					return self::answer( self::UNKNOWN );
-				}
+			if ( ! $own && ! Api::supports( 'web.request' ) ) {
+				return self::answer( self::UNKNOWN );
 			}
 
-			$response = self::ask( 'HEAD', $url, $ip, $own );
+			$asked = self::ask( 'HEAD', $url, $own );
+			if ( 'none' === $asked['found'] ) {
+				// A second look-up, since one empty answer is not proof.
+				$asked = self::ask( 'HEAD', $url, $own );
+				if ( 'none' === $asked['found'] ) {
+					return self::answer( self::DEAD, 'gone' );
+				}
+			}
+			// Written into the link itself: nobody outside could open it.
+			if ( 'local' === $asked['found'] && 0 === $hop ) {
+				return self::answer( self::DEAD, 'local' );
+			}
+			if ( 'public' !== $asked['found'] ) {
+				return self::answer( self::UNKNOWN );
+			}
+			$url      = $asked['url'];
+			$response = $asked['response'];
 			$status   = \is_wp_error( $response ) ? 0 : (int) \wp_remote_retrieve_response_code( $response );
 			if ( $status < 200 || $status >= 400 ) {
-				$response = self::ask( 'GET', $url, $ip, $own );
-				$status   = \is_wp_error( $response ) ? 0 : (int) \wp_remote_retrieve_response_code( $response );
+				$asked    = self::ask( 'GET', $url, $own );
+				$response = $asked['response'];
+				$status   = null === $response || \is_wp_error( $response ) ? 0 : (int) \wp_remote_retrieve_response_code( $response );
 			}
 
 			if ( $status >= 200 && $status < 300 ) {
@@ -157,83 +141,54 @@ final class LinkChecker {
 	}
 
 	/**
-	 * The address with its host replaced by the normalised one.
-	 *
-	 * @param string $url  The address.
-	 * @param string $host The normalised host.
-	 */
-	private static function with_host( string $url, string $host ): string {
-		$shown = str_contains( $host, ':' ) ? '[' . $host . ']' : $host;
-
-		return (string) preg_replace_callback(
-			'#^(https?://)(\[[^\]]*\]|[^/:?]+)#i',
-			static fn( array $found ): string => $found[1] . $shown,
-			$url,
-			1
-		);
-	}
-
-	/**
-	 * One request, never following a redirect by itself.
+	 * One request, never following a redirect by itself. The site itself is asked directly, and anything
+	 * else through Plume AI, which asks only public addresses.
 	 *
 	 * @param string $method `HEAD` or `GET`.
 	 * @param string $url    The address.
-	 * @param string $ip     The checked address to connect to, or '' for the site itself.
 	 * @param bool   $own    Whether it is the site itself.
-	 * @return array<string,mixed>|\WP_Error
+	 * @return array{found: string, url: string, response: mixed} As Api::web_request() gives it.
 	 */
-	private static function ask( string $method, string $url, string $ip, bool $own ) {
-		$host = trim( (string) \wp_parse_url( $url, PHP_URL_HOST ), '[]' );
+	private static function ask( string $method, string $url, bool $own ): array {
+		$host = strtolower( trim( (string) \wp_parse_url( $url, PHP_URL_HOST ), '[]' ) );
 
 		$wait = ( self::$asked[ $host ] ?? 0 ) + 1 - microtime( true );
 		if ( $wait > 0 ) {
 			usleep( (int) ( $wait * 1000000 ) );
 		}
 
-		// Only the request made here is pinned: the hook also sees every other plugin's. It is known by a mark
-		// in its settings, added after every other filter has had its turn, so none of them can drop it.
-		$mark = \wp_generate_uuid4();
-		$tag  = static function ( $args, $asked ) use ( $mark, $url ) {
-			if ( $asked === $url ) {
-				$args['plume_pro_link_check'] = $mark;
+		try {
+			if ( ! $own ) {
+				return Api::web_request(
+					$url,
+					[
+						'method'  => $method,
+						'ports'   => [ 80, 443, 8080 ],
+						'timeout' => self::TIMEOUT,
+						'bytes'   => 2048,
+						'agent'   => self::AGENT,
+					]
+				);
 			}
 
-			return $args;
-		};
-		$pin  = static function ( &$handle, $args ) use ( $mark, $ip ): void {
-			if ( '' === $ip || ( $args['plume_pro_link_check'] ?? '' ) !== $mark ) {
-				return;
-			}
-			// Every connection goes to the checked address, whatever host and port are read from the URL. A proxy
-			// from the environment would get around that.
-			// phpcs:disable WordPress.WP.AlternativeFunctions.curl_curl_setopt -- There is no other way to pin a request.
-			$pinned = curl_setopt( $handle, CURLOPT_CONNECT_TO, [ '::' . ( str_contains( $ip, ':' ) ? '[' . $ip . ']' : $ip ) . ':' ] )
-				&& curl_setopt( $handle, CURLOPT_PROXY, '' );
-			if ( ! $pinned ) {
-				// Never sent untied: WordPress turns this into a failed request.
-				throw new \WpOrg\Requests\Exception( 'The request could not be tied to the checked address.', 'plume_pro_link_pin' );
-			}
-			// phpcs:enable WordPress.WP.AlternativeFunctions.curl_curl_setopt
-		};
-		\add_filter( 'http_request_args', $tag, PHP_INT_MAX, 2 );
-		\add_action( 'http_api_curl', $pin, PHP_INT_MAX, 2 );
-		try {
-			return \wp_remote_request(
-				$url,
-				[
-					'method'              => $method,
-					'timeout'             => self::TIMEOUT,
-					'redirection'         => 0,
-					'cookies'             => [],
-					'limit_response_size' => 2048,
-					'user-agent'          => self::AGENT,
-					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter.
-					'sslverify'           => $own ? (bool) \apply_filters( 'https_local_ssl_verify', false ) : true,
-				]
-			);
+			return [
+				'found'    => 'public',
+				'url'      => $url,
+				'response' => \wp_remote_request(
+					$url,
+					[
+						'method'              => $method,
+						'timeout'             => self::TIMEOUT,
+						'redirection'         => 0,
+						'cookies'             => [],
+						'limit_response_size' => 2048,
+						'user-agent'          => self::AGENT,
+						// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter.
+						'sslverify'           => (bool) \apply_filters( 'https_local_ssl_verify', false ),
+					]
+				),
+			];
 		} finally {
-			\remove_filter( 'http_request_args', $tag, PHP_INT_MAX );
-			\remove_action( 'http_api_curl', $pin, PHP_INT_MAX );
 			self::$asked[ $host ] = microtime( true );
 		}
 	}

@@ -151,6 +151,19 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A page resting on another website waits for its address or words, both before and after the rules.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_from_another_website_asks_for_its_words(): void {
+		$offered = array_column( ( new ToolRegistry() )->get_available(), 'description', 'name' );
+		$result  = ( new PageTools() )->plan( [ 'title' => 'Our bakery' ], get_current_user_id() );
+
+		$this->assertStringContainsString( PageTools::words_first(), $offered['plan_page'] );
+		$this->assertStringContainsString( PageTools::words_first(), $result['rules'] );
+	}
+
+	/**
 	 * Writing the page saves no page; the details to fill in are those really on it, and
 	 * anything left in square brackets is one of them.
 	 *

@@ -425,4 +425,118 @@ describe( 'PageCard', () => {
 			method: 'POST',
 		} );
 	} );
+
+	const DESIGNABLE = { ...READY, design_for_me: { uses_credits: true } };
+	const OWN = {
+		...DESIGNABLE,
+		preview: '<p>Own</p>',
+		look: 'ai',
+		name: 'Designed for you',
+		own_design: { name: 'Designed for you' },
+	};
+
+	const surprise = async () => {
+		await act( async () => designButton().click() );
+		await act( async () =>
+			[ ...container.querySelectorAll( 'label' ) ]
+				.find( ( found ) => 'Surprise me' === found.textContent )
+				.click()
+		);
+		await press( 'Design it for me' );
+	};
+
+	it( 'asks for a design in the style picked, keeping the theme’s colours', async () => {
+		answers( gives( DESIGNABLE ), gives( OWN ) );
+		await render();
+
+		await surprise();
+
+		expect( pageCalls().at( -1 ) ).toEqual( {
+			path: '/plume/v1/pages/abc/design',
+			method: 'POST',
+			data: {
+				style: 'surprise',
+				feel: 'theme',
+				keep_colours: true,
+				keep_fonts: true,
+				keep_header: true,
+			},
+		} );
+		expect( frameHtml() ).toBe( '<p>Own</p>' );
+	} );
+
+	it( 'leaves to the design what is unticked under Customise', async () => {
+		answers(
+			gives( {
+				...READY,
+				design_for_me: {
+					uses_credits: true,
+					fonts: true,
+					header: true,
+				},
+			} ),
+			gives( {
+				...OWN,
+				notice: 'Not every new font could be added.',
+			} )
+		);
+		await render();
+		const box = ( label ) =>
+			container.querySelector( `input[aria-label="${ label }"]` );
+
+		await act( async () => designButton().click() );
+		await act( async () =>
+			[ ...container.querySelectorAll( 'label' ) ]
+				.find( ( found ) => 'Surprise me' === found.textContent )
+				.click()
+		);
+		await press( 'Customise' );
+		await act( async () => box( 'Fonts' ).click() );
+		await act( async () => box( 'Header and footer' ).click() );
+		await press( 'Design it for me' );
+
+		expect( pageCalls().at( -1 ).data ).toMatchObject( {
+			keep_colours: true,
+			keep_fonts: false,
+			keep_header: false,
+		} );
+		expect( container.textContent ).toContain(
+			'Not every new font could be added.'
+		);
+	} );
+
+	it( 'keeps a page’s own design out of the message box', async () => {
+		answers( gives( OWN ) );
+		const used = jest.fn();
+		await act( async () => {
+			root.render(
+				<PageDesignContext.Provider value={ used }>
+					<PageCard card={ CARD } />
+				</PageDesignContext.Provider>
+			);
+		} );
+
+		await choose( 'Designed for you' );
+
+		expect( used ).not.toHaveBeenCalled();
+	} );
+
+	it( 'says and counts what a design that failed used', async () => {
+		const data = { credits: 9 };
+		answers(
+			gives( DESIGNABLE ),
+			refuses( { code: 'plume_page_cut_off', message: 'No.', data } )
+		);
+		const cost = jest.fn();
+		await act( async () => {
+			root.render( <PageCard card={ CARD } onCost={ cost } /> );
+		} );
+
+		await surprise();
+
+		expect( cost ).toHaveBeenCalledWith( data );
+		expect( container.querySelector( '[role="alert"]' ).textContent ).toBe(
+			'No. It used 9 credits.'
+		);
+	} );
 } );

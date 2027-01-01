@@ -22,7 +22,7 @@ FAILED=0
 # treated as proof the build ran. Some screens, like commands, emit no CSS, but where there is an
 # index.css there must be an index-rtl.css, which replaces it on right to left sites.
 ZIP_LIST=$(unzip -Z1 "$ZIP")
-for ENTRY in admin settings editor seo images commands designer; do
+for ENTRY in admin settings editor seo images background commands designer; do
     for FILE in index.js index.asset.php; do
         REQUIRED="assets/${ENTRY}/${FILE}"
         PATTERN="^[^/]+/${REQUIRED//./\\.}\$"
@@ -48,8 +48,10 @@ for FILE in index.js index.asset.php index.css; do
 done
 
 # Pictures that are not built but must travel with the plugin: the photo on the first screen's
-# sample page and the picture on the Plan and usage card.
-for PICTURE in cafe site-setup; do
+# sample page, the picture on the Plan and usage card and the example of each page design style
+# and look.
+for PICTURE in cafe site-setup design-{clear,magazine,mosaic,showcase,sidebar,poster} \
+    feel-{theme,professional,stylish,playful,painted,strict,solid,colourful}; do
     if ! grep -qE "^[^/]+/assets/samples/${PICTURE}\.webp$" <<< "$ZIP_LIST"; then
         echo "check-wporg-zip: assets/samples/${PICTURE}.webp is missing." >&2
         FAILED=1
@@ -63,6 +65,19 @@ for PATTERN in '^[^/]+/assets/fonts/fraunces-latin-600(\.[a-f0-9]+)?\.woff2$' '^
         FAILED=1
     fi
 done
+
+# The fonts of the looks' examples and their licence.
+for FONT in public-sans-{400,700} bodoni-moda-400 jost-400 bagel-fat-one-400 nunito-400 caveat-brush-400 \
+    karla-400 archivo-{400,700} dela-gothic-one-400 bricolage-grotesque-{400,700}; do
+    if ! grep -qE "^[^/]+/assets/samples/fonts/${FONT}\.woff2$" <<< "$ZIP_LIST"; then
+        echo "check-wporg-zip: assets/samples/fonts/${FONT}.woff2 is missing." >&2
+        FAILED=1
+    fi
+done
+if ! grep -qE '^[^/]+/assets/samples/fonts/OFL\.txt$' <<< "$ZIP_LIST"; then
+    echo "check-wporg-zip: the licence of the looks' fonts is missing (assets/samples/fonts/OFL.txt)." >&2
+    FAILED=1
+fi
 
 # 1. Paths that must never be in the zip.
 FORBIDDEN_PATHS='(^|/)(plume-pro|freemius|includes/Pro)/'

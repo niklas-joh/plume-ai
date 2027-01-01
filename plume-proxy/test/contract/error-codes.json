@@ -30,5 +30,12 @@
 	"invalid_picture_request",
 	"picture_refused",
 	"picture_daily_limit",
-	"pictures_off"
+	"pictures_off",
+	"invalid_cutout_request",
+	"cutouts_off",
+	"cutout_limit_site",
+	"cutout_limit_day",
+	"cutout_limit_month",
+	"cutout_paused",
+	"cutout_failed"
 ]

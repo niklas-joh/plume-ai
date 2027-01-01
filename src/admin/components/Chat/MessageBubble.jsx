@@ -87,6 +87,7 @@ function HostedPostChange( { card, isNewest } ) {
  * @param {Object}   [props.followUp]            Context for followUpsForReply(), given to the newest message only.
  * @param {Function} [props.onPrompt]            Fills the message box, for the next steps that need it.
  * @param {Function} [props.onPostChanged]       Called when an approval card in this bubble saved a change.
+ * @param {Function} [props.onCost]              Counts what a page card used after the reply.
  * @param {number}   [props.chatId]              The chat, for a card that links to it from the editor.
  * @param {string}   [props.contactHint]         Link for the line about changing a detail everywhere, when this
  *                                              reply is the one to show it (see MessageList).
@@ -103,6 +104,7 @@ function MessageBubble( {
 	onPostChanged,
 	chatId,
 	contactHint = '',
+	onCost,
 } ) {
 	const host = useChatHost();
 	// The post whose SEO details were approved on this bubble's card.
@@ -322,6 +324,7 @@ function MessageBubble( {
 				<PageCard
 					card={ message.page_card }
 					inEditor={ !! host.post }
+					onCost={ onCost }
 				/>
 			) }
 			{ isAI && message.edit_card && ! message.edit_card.post && (

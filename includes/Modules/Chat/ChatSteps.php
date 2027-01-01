@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Extension\Content;
+use Plume\PageMake\SitePage;
 
 /**
  * Builds, stores and labels the tool calls of a turn.
@@ -88,6 +89,14 @@ final class ChatSteps {
 		}
 		$ok      = ! isset( $result['error'] );
 		$subject = '';
+		// A page written from a website is named after the website, not its title.
+		if ( 'plan_page' === $tool && is_string( $input['from_address'] ?? null ) && '' !== trim( $input['from_address'] ) ) {
+			return [
+				'tool'    => 'read_site',
+				'ok'      => $ok,
+				'subject' => self::clean_subject( SitePage::host_of( $input['from_address'] ) ),
+			];
+		}
 
 		switch ( $tool ) {
 			case 'page_change':
@@ -146,6 +155,9 @@ final class ChatSteps {
 				return __( 'Looking through your pages', 'plume' );
 			case 'get_site_info':
 				return __( 'Checking your site settings', 'plume' );
+			case 'read_site':
+				/* translators: %s: a website's host, such as example.com. */
+				return $has ? sprintf( __( 'Reading %s', 'plume' ), $subject ) : __( 'Reading a website', 'plume' );
 			case 'plan_post':
 				/* translators: %s: title of the new post. */
 				return $has ? sprintf( __( 'Drafting “%s”', 'plume' ), $subject ) : __( 'Drafting a new post', 'plume' );

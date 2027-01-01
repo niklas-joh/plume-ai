@@ -121,6 +121,45 @@
 	display: none;
 }
 
+/* The looks: a second row under the designs, or a column of their own. */
+.plume-designer__feels {
+	flex: none;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.plume-designer__feels legend {
+	padding: 0 3px;
+}
+
+.plume-designer__feel-items {
+	display: flex;
+	gap: var(--plume-space-3, 12px);
+	padding: 3px;
+	overflow-x: auto;
+}
+
+.plume-designer__body--names .plume-designer__feel-items {
+	flex-wrap: wrap;
+}
+
+.plume-designer__feels .plume-designer__item {
+	flex: 0 0 max(30%, 8rem);
+}
+
+.plume-designer__body--names .plume-designer__feels .plume-designer__item {
+	flex-basis: 9rem;
+}
+
+.plume-designer__feels img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 4px;
+}
+
 /* The adjustments, in the designs' place or beside them. */
 .plume-designer__adjust {
 	display: flex;
@@ -294,6 +333,40 @@
 	background: var(--plume-color-surface-2, #f0f0f1);
 }
 
+/* The card's own preview, at the window's height. */
+.plume-designer__preview .plume-page-card__preview {
+	flex: 1;
+	min-height: 0;
+	border-bottom: 0;
+}
+
+.plume-designer__views {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--plume-space-1, 4px);
+	margin-bottom: var(--plume-space-2, 8px);
+}
+
+.plume-designer__preview .plume-designer__example {
+	flex: 1 1 0;
+	min-height: 100px;
+	overflow-y: auto;
+}
+
+.plume-designer__example img {
+	display: block;
+	width: 100%;
+	max-width: 800px;
+	height: auto;
+	margin-inline: auto;
+}
+
+.plume-designer__preview .plume-designer__unseen {
+	margin: auto;
+	opacity: 0.4;
+}
+
 .plume-designer__preview .plume-sample__card,
 .plume-designer__preview .plume-sample__view {
 	display: flex;
@@ -312,6 +385,22 @@
 .plume-designer__preview .plume-sample__scroll:focus-visible {
 	outline: 2px solid var(--wp-admin-theme-color, #3858e9);
 	outline-offset: -2px;
+}
+
+.plume-designer__keep {
+	margin-top: var(--plume-space-3, 12px);
+}
+
+.plume-designer__keep fieldset {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--plume-space-2, 8px) var(--plume-space-4, 16px);
+	margin-top: var(--plume-space-2, 8px);
+}
+
+.plume-designer__keep legend {
+	margin-bottom: var(--plume-space-2, 8px);
+	font-weight: 600;
 }
 
 .plume-designer .plume-designer__error {
@@ -357,6 +446,18 @@
 		display: flex;
 	}
 
+	.plume-designer__body--feels:not(.plume-designer__body--beside) {
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+
+	.plume-designer__body--feels:not(.plume-designer__body--beside) .plume-designer__feels {
+		grid-column: 1 / -1;
+	}
+
+	.plume-designer__body:not(.plume-designer__body--beside) .plume-designer__feels .plume-designer__item {
+		flex-basis: 9rem;
+	}
+
 	.plume-designer__body:not(.plume-designer__body--names) .plume-designer__list {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -385,6 +486,11 @@
 		aspect-ratio: 4 / 5;
 	}
 
+	/* A choice with no picture takes its own line rather than a picture's room. */
+	.plume-designer__body:not(.plume-designer__body--names) .plume-designer__item.is-plain {
+		grid-column: 1 / -1;
+	}
+
 	.plume-designer__preview {
 		order: 0;
 		min-height: 0;
@@ -411,5 +517,16 @@
 
 	.plume-designer__body--beside {
 		grid-template-columns: 240px minmax(0, 1fr) 280px;
+	}
+
+	.plume-designer__body--beside .plume-designer__feels {
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	.plume-designer__body--beside .plume-designer__feel-items {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		overflow: visible;
 	}
 }

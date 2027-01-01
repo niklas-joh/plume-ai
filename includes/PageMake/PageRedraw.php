@@ -95,7 +95,7 @@ final class PageRedraw {
 			return $found;
 		}
 		// A design deleted since the card was drawn must not quietly become another.
-		if ( ! \in_array( $look, PageLooks::ids(), true ) ) {
+		if ( ! \in_array( $look, PageLooks::ids(), true ) && null === PageDesigner::of( (array) PageList::get( $id ), $look ) ) {
 			return PageDesigns::gone();
 		}
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
@@ -133,8 +133,13 @@ final class PageRedraw {
 			'sections' => $sections,
 		] = $found;
 
-		$design  = PageLooks::settings( $look ) + ( PageSource::light( $post->ID ) ? [ 'background' => 'light' ] : [] );
-		$content = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], (bool) $meta['shows_title'] );
+		$design = PageLooks::settings( $look ) + ( PageSource::light( $post->ID ) ? [ 'background' => 'light' ] : [] );
+		$made   = PageDesigner::of( (array) PageList::get( $id ), $look );
+		// The template changes only to Plume's own, or back from it.
+		$bare        = PageDesigner::bare_for( $made, $sections, $user_id );
+		$theme       = $bare || ThemePages::is_bare( $post->ID ) ? ThemePages::for_page( $bare ) : null;
+		$shows_title = (bool) ( $theme['shows_title'] ?? $meta['shows_title'] );
+		$content     = PageBuilder::draw( $sections, $design, $shows_title, $made );
 		if ( \is_wp_error( $content ) ) {
 			return self::kept();
 		}
@@ -149,6 +154,14 @@ final class PageRedraw {
 			}
 		}
 
+		if ( null !== $theme ) {
+			if ( '' === $theme['template'] ) {
+				\delete_post_meta( $post->ID, '_wp_page_template' );
+			}
+			foreach ( ThemePages::meta_of( $theme ) as $key => $value ) {
+				\update_post_meta( $post->ID, $key, \wp_slash( $value ) );
+			}
+		}
 		\update_post_meta(
 			$post->ID,
 			PageMaker::META,
@@ -156,14 +169,24 @@ final class PageRedraw {
 				array_merge(
 					$meta,
 					[
-						'look'   => $look,
-						'design' => $design,
-						'built'  => md5( $content ),
+						'look'        => $look,
+						'design'      => $design,
+						'built'       => md5( $content ),
+						'shows_title' => $shows_title,
 					]
 				)
 			)
 		);
-		PageSource::add( $post->ID, $design );
+		if ( null === $made ) {
+			// A page first made in its own design has nothing kept yet.
+			if ( null === PageSource::of( $post->ID ) ) {
+				PageSource::keep( $post->ID, $sections, $design );
+			} else {
+				PageSource::add( $post->ID, $design );
+			}
+		}
+		// A new design of the page's own is only the one shown if the list says so.
+		PageList::update( $id, [ 'look' => $look ] );
 		PageLooks::remember( $look, $user_id );
 
 		return true;

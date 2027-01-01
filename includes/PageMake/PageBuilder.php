@@ -11,6 +11,7 @@ namespace Plume\PageMake;
 
 use Plume\Content\LayoutGuard;
 use Plume\Content\SaveCheck;
+use Plume\PageKit\DesignedLook;
 use Plume\PageKit\SectionKit;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -29,13 +30,16 @@ final class PageBuilder {
 	 * A list of sections as block content in a design.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<int, mixed>     $sections    Sections in SectionList's shape.
-	 * @param array<string, string> $design      Design settings, from PageLooks::settings().
-	 * @param bool                  $shows_title Whether the theme shows the page title itself.
+	 * @param array<int, mixed>         $sections    Sections in SectionList's shape.
+	 * @param array<string, string>     $design      Design settings, from PageLooks::settings().
+	 * @param bool                      $shows_title Whether the theme shows the page title itself.
+	 * @param array<string, mixed>|null $made    The page's own design, from PageDesigner::of(), in place of a ready-made one.
 	 * @return string|\WP_Error
 	 */
-	public static function draw( array $sections, array $design, bool $shows_title ): string|\WP_Error {
-		return SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], $shows_title );
+	public static function draw( array $sections, array $design, bool $shows_title, ?array $made = null ): string|\WP_Error {
+		$kit = null === $made ? SectionKit::for_look( $design['style'], $design ) : new DesignedLook( $made, $design );
+
+		return $kit->page( [ 'sections' => $sections ], $shows_title );
 	}
 
 	/**
@@ -60,13 +64,14 @@ final class PageBuilder {
 	 * Insert a draft page. Call finish() next, so that a caller can note the page in between.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $title   Page title.
-	 * @param string $content Page content.
-	 * @param int    $user_id Author.
-	 * @param int    $order   Place in the order of pages.
+	 * @param string                $title   Page title.
+	 * @param string                $content Page content.
+	 * @param int                   $user_id Author.
+	 * @param int                   $order   Place in the order of pages.
+	 * @param array<string, string> $meta Post meta the page must never be without.
 	 * @return int|\WP_Error Page ID.
 	 */
-	public static function insert( string $title, string $content, int $user_id, int $order = 0 ): int|\WP_Error {
+	public static function insert( string $title, string $content, int $user_id, int $order = 0, array $meta = [] ): int|\WP_Error {
 		return \wp_insert_post(
 			\wp_slash(
 				[
@@ -77,6 +82,7 @@ final class PageBuilder {
 					'post_content' => $content,
 					'post_author'  => $user_id,
 					'menu_order'   => $order,
+					'meta_input'   => $meta,
 				]
 			),
 			true

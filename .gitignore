@@ -15,6 +15,10 @@ dist-pro/
 # The photo on the first screen's sample page, and the picture on the Plan and usage card.
 !/assets/samples/
 !/assets/samples/cafe.webp
+!/assets/samples/design-*.webp
+!/assets/samples/feel-*.webp
+!/assets/samples/fonts/
+!/assets/samples/fonts/*
 !/assets/samples/site-setup.webp
 # Plume Pro's compiled bundles (npm run build:pro). plume-pro/assets/img/ is committed.
 /plume-pro/assets/build/

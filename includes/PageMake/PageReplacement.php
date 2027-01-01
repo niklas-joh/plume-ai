@@ -59,7 +59,7 @@ final class PageReplacement {
 		}
 		$template = (string) \get_metadata_raw( 'post', $post->ID, '_wp_page_template', true );
 		$ours     = ThemePages::meta_of( ThemePages::for_page() )['_wp_page_template'] ?? '';
-		if ( ! \in_array( $template, [ '', 'default', $ours ], true ) ) {
+		if ( ! \in_array( $template, [ '', 'default', $ours, ThemePages::BARE_TEMPLATE ], true ) ) {
 			return PageAuthor::no( 'template', \__( 'This page has a template of its own, so it was left as it is.', 'plume' ) );
 		}
 

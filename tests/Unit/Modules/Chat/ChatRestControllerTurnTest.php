@@ -513,6 +513,50 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( 'p1', $response->data['pending_plan']['id'] );
 	}
 
+	/** The chat's model never saw a website's words, so the reply about the page is fixed. */
+	public function test_a_page_from_a_website_is_told_of_in_fixed_words(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
+		$this->tool_executor->method( 'execute' )->willReturn(
+			[
+				'status'    => 'page_ready',
+				'id'        => 'list1',
+				'title'     => 'About us',
+				'sections'  => 2,
+				'from_site' => 'hilltop.example.com',
+				'note'      => 'first_part_read',
+			]
+		);
+		$call = $this->tool_call(
+			'plan_page',
+			[
+				'title'        => 'About us',
+				'from_address' => 'https://www.hilltop.example.com/about',
+				'analysis'     => 'It sells bread.',
+			]
+		);
+
+		$response = $this->send( $this->controller( $this->store(), $this->provider( [ $call ] ) ) );
+
+		$this->assertSame( 'I have written a new page from the words on hilltop.example.com. Open it to check it in the editor. Its links and pictures were not copied. That page is long, so only the first part of it was read.', $response->data['content'] );
+		$this->assertSame( 'hilltop.example.com', $response->data['page_card']['from_site'] );
+		$this->assertSame( 'Reading hilltop.example.com', $response->data['steps'][0]['label'] );
+	}
+
+	/** Each address is a paid request, so a failed one is not run again for the same message. */
+	public function test_one_address_is_tried_once_for_each_message(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
+		$this->tool_executor->expects( $this->once() )->method( 'execute' )->willReturn( [ 'error' => 'hilltop.example.com did not let Plume read it.' ] );
+		$call = $this->tool_call( 'plan_page', [ 'title' => 'About us', 'from_address' => 'hilltop.example.com' ] );
+
+		$response = $this->send( $this->controller( $this->store(), $this->provider( [ $call, $call, $this->text( 'Paste the words here.' ) ] ) ) );
+
+		$this->assertSame( 'Paste the words here.', $response->data['content'] );
+	}
+
 	/** The fields left out of an applied change are named, whatever else the same turn did. */
 	public function test_the_note_on_fields_not_saved_survives_a_proposal_that_waits_in_the_same_turn(): void {
 		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(

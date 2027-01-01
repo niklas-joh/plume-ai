@@ -113,6 +113,14 @@ class ProxyClient {
 	private const PICTURE_MAX_BYTES = 4 * MB_IN_BYTES;
 
 	/**
+	 * Largest photo sent to have its background removed, and largest answer accepted. The
+	 * Worker's own limit (CUTOUT_MAX_BYTES).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CUTOUT_MAX_BYTES = 10 * MB_IN_BYTES;
+
+	/**
 	 * Option holding whether the site shares usage statistics with the managed service.
 	 *
 	 * @since 2.3.0
@@ -542,6 +550,89 @@ class ProxyClient {
 		}
 
 		return self::map_picture_failure( $status, is_string( $body['code'] ?? null ) ? $body['code'] : '', $body );
+	}
+
+	/**
+	 * Have the Worker make the background of a photo transparent. Free: no credits are used.
+	 *
+	 * The token is the caller's, because it can be the one kept for photos only. Every failure has
+	 * the plugin's own words, never the Worker's.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $token Site token.
+	 * @param string $photo Bytes of a JPEG, PNG or WebP.
+	 * @return string|WP_Error Bytes of the new picture, unchecked, or an error whose data holds a `status`.
+	 *                         `token_refused` means the service no longer accepts the token.
+	 */
+	public static function remove_background( string $token, string $photo ): string|WP_Error {
+		$response = wp_remote_post(
+			TierConfig::get_proxy_url() . '/v1/images/background',
+			[
+				'headers'             => array_merge( self::request_headers( $token ), [ 'Content-Type' => 'application/octet-stream' ] ),
+				'body'                => $photo,
+				'timeout'             => self::PICTURE_TIMEOUT,
+				// The token and the photo go to this address and nowhere it points on to.
+				'redirection'         => 0,
+				// One more than is accepted, so that a cut answer is told apart from a full one.
+				'limit_response_size' => self::CUTOUT_MAX_BYTES + 1,
+			]
+		);
+
+		$status = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 === $status ) {
+			$picture = wp_remote_retrieve_body( $response );
+			if ( '' !== $picture && strlen( $picture ) <= self::CUTOUT_MAX_BYTES ) {
+				return $picture;
+			}
+			return self::cutout_failed();
+		}
+
+		if ( 401 === $status ) {
+			return new WP_Error( 'token_refused', __( 'Plume\'s service did not recognise this site. Please try again in a moment.', 'plume' ), [ 'status' => 503 ] );
+		}
+
+		$body = json_decode( wp_remote_retrieve_body( $response ), true );
+		$code = is_array( $body ) && is_string( $body['code'] ?? null ) ? $body['code'] : '';
+
+		$messages = [
+			'cutout_limit_site'  => __( 'This month\'s background removals are used. Try again from the 1st of next month.', 'plume' ),
+			'cutout_limit_day'   => __( 'No more backgrounds can be removed today. Try again tomorrow.', 'plume' ),
+			'cutout_limit_month' => __( 'No more backgrounds can be removed this month. Try again from the 1st of next month.', 'plume' ),
+			'cutout_paused'      => __( 'Background removal is not working for this site just now. Try again tomorrow.', 'plume' ),
+			'request_too_large'  => self::too_large_message(),
+		];
+		if ( isset( $messages[ $code ] ) ) {
+			return new WP_Error( $code, $messages[ $code ], [ 'status' => 'request_too_large' === $code ? 413 : 403 ] );
+		}
+
+		// A Worker without the address answers 404.
+		if ( 'cutouts_off' === $code || 404 === $status ) {
+			return new WP_Error( 'cutouts_off', __( 'Background removal is not available right now.', 'plume' ), [ 'status' => 503 ] );
+		}
+
+		return self::cutout_failed();
+	}
+
+	/**
+	 * The user-facing message when a photo is too large to send to the background-removal service.
+	 *
+	 * Shared by the proxy's server-side `request_too_large` response and the local size guard in
+	 * BackgroundRemoval so the two cannot drift.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function too_large_message(): string {
+		return __( 'This photo is too large to send.', 'plume' );
+	}
+
+	/**
+	 * The error for a photo that did not come back without its background.
+	 *
+	 * @return WP_Error
+	 */
+	private static function cutout_failed(): WP_Error {
+		return new WP_Error( 'cutout_failed', __( 'The background could not be removed. Please try again later.', 'plume' ), [ 'status' => 502 ] );
 	}
 
 	/**

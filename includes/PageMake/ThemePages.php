@@ -530,12 +530,76 @@ final class ThemePages {
 	}
 
 	/**
+	 * The page template Plume adds for a page without the theme's header and footer.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const BARE_TEMPLATE = 'plume-no-header-footer';
+
+	/**
+	 * Whether this person can have a page without the theme's header and footer. It takes a block
+	 * theme, and the right the Site Editor asks for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id The person.
+	 * @return bool
+	 */
+	public static function can_drop_header( int $user_id ): bool {
+		return \wp_is_block_theme() && \user_can( $user_id, 'edit_theme_options' );
+	}
+
+	/**
+	 * Whether a page uses that template.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return bool
+	 */
+	public static function is_bare( int $post_id ): bool {
+		return self::BARE_TEMPLATE === \get_post_meta( $post_id, '_wp_page_template', true );
+	}
+
+	/**
+	 * Make sure the theme has the template. It is saved as the Site Editor saves one, so it stays
+	 * without Plume. One already there is left as its owner has it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool False when it could not be saved.
+	 */
+	public static function add_bare_template(): bool {
+		if ( null !== \get_block_template( \get_stylesheet() . '//' . self::BARE_TEMPLATE ) ) {
+			return true;
+		}
+
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/templates' );
+		$request->set_param( 'slug', self::BARE_TEMPLATE );
+		$request->set_param( 'title', \__( 'Page without header and footer', 'plume' ) );
+		$request->set_param(
+			'content',
+			'<!-- wp:group {"tagName":"main","layout":{"type":"default"}} -->' . "\n"
+			. '<main class="wp-block-group"><!-- wp:post-content {"layout":{"type":"constrained"}} /--></main>' . "\n"
+			. '<!-- /wp:group -->'
+		);
+
+		return ! \rest_do_request( $request )->is_error();
+	}
+
+	/**
 	 * What to do for a new page on the active theme.
 	 *
 	 * @since NEXT_VERSION
+	 * @param bool $bare Whether the page goes without the theme's header and footer.
 	 * @return array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>}
 	 */
-	public static function for_page(): array {
+	public static function for_page( bool $bare = false ): array {
+		if ( $bare && \wp_is_block_theme() ) {
+			return [
+				'shows_title' => false,
+				'template'    => self::BARE_TEMPLATE,
+				'meta'        => [],
+			];
+		}
+
 		$theme  = \wp_get_theme();
 		$themes = self::active_themes();
 
@@ -591,6 +655,28 @@ final class ThemePages {
 		return self::for_page()['shows_title']
 			? 'The theme shows the page title as a heading above the page. Do not repeat the words of that title in the first section\'s title, unless the person asked for those words there: say something else, such as what the page offers. If they ask you to remove the heading above the page, tell them it comes from their theme, so changing the page\'s words does not remove it.'
 			: '';
+	}
+
+	/**
+	 * What the model changing a made page is told when the theme shows its title. Without it,
+	 * asked to remove a title that shows twice, it can neither tell where the other one comes
+	 * from nor say that no change to the page removes it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post Page or post being changed.
+	 * @return string The instruction, or '' unless Plume made this page on a theme whose title it
+	 *                could not turn off, and no other template was chosen since.
+	 */
+	public static function repeated_title_rule( \WP_Post $post ): string {
+		if ( 'page' !== $post->post_type ) {
+			return '';
+		}
+		$made = \get_post_meta( $post->ID, PageMaker::META, true );
+		if ( ! self::was_made( $made ) || empty( $made['shows_title'] ) || '' !== (string) \get_page_template_slug( $post ) ) {
+			return '';
+		}
+
+		return 'The theme shows the page title as a heading above the page, outside its content, so no change to the page removes it. If the first heading of the page repeats that title and the person wants one of them gone, reword that heading, and say that the title above the page comes from their theme and stays.';
 	}
 
 	/**

@@ -137,12 +137,40 @@ final class SamplePage {
 			$design[ $setting ] = isset( $_GET[ 'plume_' . $setting ] ) ? sanitize_text_field( wp_unslash( $_GET[ 'plume_' . $setting ] ) ) : '';
 		}
 
-		$page = self::stand_in( DesignSettings::clean( $design ) );
+		$feel = isset( $_GET['plume_feel'] ) ? sanitize_key( wp_unslash( $_GET['plume_feel'] ) ) : '';
+		if ( DesignFeels::THEME === $feel || ! in_array( $feel, DesignFeels::ids(), true ) ) {
+			$feel = '';
+		}
+		$own_colours = ! empty( $_GET['plume_own_colours'] );
+		if ( '' !== $feel ) {
+			$own_fonts = ! empty( $_GET['plume_own_fonts'] );
+			self::style_feel( DesignFeels::sample_css( $feel, $own_colours, $own_fonts ) );
+		}
+
+		$page = self::stand_in( DesignSettings::clean( $design ), $feel, $own_colours );
 		if ( null === $page ) {
 			return;
 		}
 
 		FrontFrame::serve( $wp, $page );
+	}
+
+	/**
+	 * Add a look's styling to the sample page.
+	 *
+	 * @param string $css Styling.
+	 * @return void
+	 */
+	private static function style_feel( string $css ): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function () use ( $css ): void {
+				wp_register_style( 'plume-sample-feel', false, [], PLUME_VERSION );
+				wp_enqueue_style( 'plume-sample-feel' );
+				wp_add_inline_style( 'plume-sample-feel', $css );
+			},
+			PHP_INT_MAX
+		);
 	}
 
 	/**
@@ -269,10 +297,12 @@ final class SamplePage {
 	 * The picture is a post as well, so that the theme draws it like any other. Nothing reaches the
 	 * database.
 	 *
-	 * @param array<string, string> $design As DesignSettings::clean() leaves it.
+	 * @param array<string, string> $design      As DesignSettings::clean() leaves it.
+	 * @param string                $feel        A look of DesignFeels other than the theme's, or ''.
+	 * @param bool                  $own_colours Whether the theme's colours stay.
 	 * @return \WP_Post|null The page, or null when the words cannot be built, as a translation might cause.
 	 */
-	private static function stand_in( array $design ): ?\WP_Post {
+	private static function stand_in( array $design, string $feel, bool $own_colours ): ?\WP_Post {
 		$page_id    = FrontFrame::new_id();
 		$picture_id = $page_id + 1;
 		$theme      = ThemePages::for_page();
@@ -295,7 +325,15 @@ final class SamplePage {
 				'post_mime_type' => 'image/webp',
 			]
 		);
-		$content = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => self::sections( $picture->ID ) ], $theme['shows_title'] );
+		$sample  = '' === $feel ? null : DesignFeels::all()[ $feel ]['sample'];
+		if ( null !== $sample ) {
+			$design['corners'] = $sample['corners'];
+		}
+		$kit = SectionKit::for_look( $design['style'], $design );
+		if ( null !== $sample && ! $own_colours ) {
+			$kit = $kit->with_surfaces( DesignFeels::surfaces( $sample['colours'] ) );
+		}
+		$content = $kit->page( [ 'sections' => self::sections( $picture->ID ) ], $theme['shows_title'] );
 
 		return is_wp_error( $content ) ? null : FrontFrame::page( $page_id, __( 'Home', 'plume' ), $content, $theme );
 	}

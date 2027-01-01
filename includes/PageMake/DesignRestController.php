@@ -295,6 +295,15 @@ final class DesignRestController {
 			return self::switched_off();
 		}
 		$design = (string) $request['design'];
+		// Going back to the design a card's page already has: nothing to remember but on the card.
+		$list = null !== $request['page'] ? PageList::get( (string) $request['page'] ) : null;
+		$own  = null !== $list && \get_current_user_id() === (int) $list['user'];
+		$made = $own && PageDesigner::LOOK === $design ? PageDesigner::of( $list, $design ) : null;
+		if ( null !== $made ) {
+			PageList::keep_look( (string) $request['page'], \get_current_user_id(), $design );
+
+			return new \WP_REST_Response( [ 'design' => $design ] + PageDesigner::label( $made ) );
+		}
 		if ( ! \in_array( $design, PageLooks::ids(), true ) ) {
 			return PageDesigns::gone();
 		}

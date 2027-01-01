@@ -13,6 +13,10 @@ const config = {
 		'editor/index': path.resolve( __dirname, 'src/editor/index.js' ),
 		'seo/index': path.resolve( __dirname, 'src/seo/index.js' ),
 		'images/index': path.resolve( __dirname, 'src/images/index.js' ),
+		'background/index': path.resolve(
+			__dirname,
+			'src/background/index.js'
+		),
 		'commands/index': path.resolve( __dirname, 'src/commands/index.js' ),
 		'designer/index': path.resolve( __dirname, 'src/designer/index.js' ),
 	},

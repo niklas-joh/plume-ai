@@ -107,7 +107,13 @@ final class PageSource {
 		$kept    = self::of( $post_id );
 		$designs = null === $kept ? [] : self::designs( $kept );
 
-		return [] !== $designs && DesignSettings::light( end( $designs )['design'] );
+		if ( [] !== $designs ) {
+			return DesignSettings::light( end( $designs )['design'] );
+		}
+		// A page in its own design keeps nothing here, so what it was made with is asked.
+		$made = \get_post_meta( $post_id, PageMaker::META, true );
+
+		return is_array( $made ) && DesignSettings::light( (array) ( $made['design'] ?? [] ) );
 	}
 
 	/**

@@ -20,11 +20,11 @@ Start free with Plume credits: chat, post drafts, SEO and images need no API key
 
 * **Chat** that knows your site and can search your content.
 * **Write a post** from a topic or your notes, and review it before it is saved.
-* **Create a page** in your theme's look, ready in the WordPress editor.
+* **Create a page** in your theme's look, ready in the WordPress editor. Or give the address of a page on your old website, and Plume writes a new one from its words.
 * **Change a page by asking**: new wording, opening hours, a button or a new order, with Undo. For the WordPress editor, plus smaller changes to Elementor 3.31+ pages from Plume's chat. Not for Divi or other page builders.
 * **Edit beside your post**: rewrite, shorten or expand any part.
 * **SEO**: titles, descriptions, excerpts and image alt text, from one overview of your posts.
-* **Images**: create a featured image with Plume credits, your own OpenAI or Gemini key, or an AI connected in WordPress 7.0 and later.
+* **Images**: create a featured image with Plume credits, your own OpenAI or Gemini key, or an AI connected in WordPress 7.0 and later, and remove the background from a photo in your Media Library.
 
 = Free and Pro =
 
@@ -34,7 +34,8 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 
 = Your privacy =
 
-* Nothing is sent to Plume unless you choose Plume credits or turn on usage sharing.
+* Nothing is sent to Plume unless you choose Plume credits, turn on usage sharing or connect to remove photo backgrounds.
+* Removing a photo's background sends the photo through Plume's service to Cloudflare, whichever AI you write with.
 * With Plume credits, request statistics, including your domain, are recorded. You can turn them off in Settings.
 * Your content goes to the AI you choose. Chat history stays in your WordPress database, and your own API keys are stored encrypted.
 
@@ -80,7 +81,7 @@ Yes, once you switch it on under Plume AI, Settings, Features. It works through 
 
 = Where is the source code? =
 
-At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To build the assets, run `npm install && npm run build` (Node.js 18+).
+At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To build the assets, run `npm install && npm run build` (Node.js 18+). The fonts in `assets/samples/fonts/` are Latin subsets of fonts from [github.com/google/fonts](https://github.com/google/fonts), under the SIL Open Font License.
 
 == Changelog ==
 
@@ -232,9 +233,12 @@ Earlier development history: [CHANGELOG.md on GitHub](https://github.com/niklas-
 
 == External services ==
 
-Plume AI contacts these services only when you use an AI feature, choose Plume credits, turn on usage sharing or follow a Plume Pro link.
+Plume AI contacts these services only when you use an AI feature, remove a photo's background, have a page designed with new fonts, give chat the address of a page to write from, choose Plume credits, turn on usage sharing or follow a Plume Pro link.
 
 * **Plume managed service** (`plume-proxy.plumewp.workers.dev`): when you choose Plume credits, it receives your site address and the content each request needs, which can include unsaved, draft or private text, to run the AI, and it records usage statistics including your domain, never prompts or replies. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
+* **Background removal** (Plume managed service and Cloudflare Images): when you remove a photo's background, whichever AI you write with, Plume's service receives a copy of the photo without its hidden details, and Cloudflare removes the background. Connecting a site for this sends its address. Plume keeps neither the photo nor the result, and records usage statistics including your domain unless you turn them off. Plume: [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html). Cloudflare: [Terms](https://www.cloudflare.com/terms/), [Privacy policy](https://www.cloudflare.com/privacypolicy/)
+* **New fonts for a designed page** (WordPress.org and Google Fonts): if you ask Plume to design a page and do not keep your theme's fonts, or pick a look with its own fonts, your site's server reads WordPress's font list from `s.w.org` and downloads the chosen font files from `fonts.gstatic.com`, as WordPress's own Font Library does. The requests carry your server's IP address and, like other requests WordPress makes, your site's address. The files are kept on your site, so visitors do not contact Google for these fonts. WordPress.org: [Privacy policy](https://wordpress.org/about/privacy/). Google Fonts: [Terms](https://developers.google.com/fonts/terms), [Privacy and data collection](https://developers.google.com/fonts/faq/privacy)
+* **A website you name**: when you give chat a page's address and ask for a new page from it, your site's server opens that one page. That website receives your server's IP address and a request naming Plume and its version, not your site's address. The page's words are then sent to the AI you write with.
 * **Usage sharing** (optional, same service): if you agree, it receives details of your setup, feature use and AI request results under a random ID, never your site address or content, so that Plume can be fixed and improved. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
 * **Anthropic**: receives your prompt and the content it needs when you write with Claude through your key, WordPress or Plume. [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy)
 * **OpenAI**: receives your prompt and the content it needs when you write with your own key, or make images with your key or through WordPress. [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy)

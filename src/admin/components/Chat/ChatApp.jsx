@@ -756,7 +756,7 @@ export default function ChatApp() {
 	}
 
 	/**
-	 * Count what a change to the open post cost, which its own request says.
+	 * Count what a change to a post or page cost, which its own request says.
 	 *
 	 * @param {{credits: number, credit_status?: ?Object}} cost From changePost().
 	 */
@@ -973,6 +973,7 @@ export default function ChatApp() {
 					onRetry={ retryMessage }
 					retryDisabled={ busyElsewhere }
 					onPlanDismiss={ handlePlanDismiss }
+					onCost={ noteChangeCost }
 					followUp={ followUp }
 					onPrompt={ fillPrompt }
 					onPostChanged={ refreshGaps }

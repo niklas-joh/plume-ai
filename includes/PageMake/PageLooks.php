@@ -61,7 +61,7 @@ final class PageLooks {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const ID_PATTERN = '^(clear|magazine|mosaic|showcase|sidebar|poster|' . PageDesigns::ID_PATTERN . ')$';
+	public const ID_PATTERN = '^(clear|magazine|mosaic|showcase|sidebar|poster|' . PageDesigner::LOOK . '|' . PageDesigns::ID_PATTERN . ')$';
 
 	/**
 	 * The designs a person can choose from.

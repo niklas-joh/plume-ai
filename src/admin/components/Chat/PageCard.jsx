@@ -21,19 +21,26 @@ const PREVIEW_HEIGHT = 280;
  * The top of the page as it will look, scaled down. It scrolls, but nothing in
  * it runs or opens.
  *
- * @param {Object} props
- * @param {string} props.html A whole HTML document from the server.
+ * @param {Object}  props
+ * @param {string}  props.html   A whole HTML document from the server.
+ * @param {boolean} [props.fill] Whether it takes the height of its place, not the card's.
  * @return {ReactElement}
  */
-function Preview( { html } ) {
+function Preview( { html, fill = false } ) {
 	const boxRef = useRef( null );
-	const [ scale, setScale ] = useState( 0.25 );
+	const [ { scale, height }, setSize ] = useState( {
+		scale: 0.25,
+		height: PREVIEW_HEIGHT,
+	} );
 
 	useEffect( () => {
 		const box = boxRef.current;
 		const measure = () => {
 			if ( box.clientWidth ) {
-				setScale( box.clientWidth / PREVIEW_WIDTH );
+				setSize( {
+					scale: box.clientWidth / PREVIEW_WIDTH,
+					height: ( fill && box.clientHeight ) || PREVIEW_HEIGHT,
+				} );
 			}
 		};
 		measure();
@@ -43,13 +50,13 @@ function Preview( { html } ) {
 		const observer = new window.ResizeObserver( measure );
 		observer.observe( box );
 		return () => observer.disconnect();
-	}, [] );
+	}, [ fill ] );
 
 	return (
 		<div
 			ref={ boxRef }
 			className="plume-page-card__preview"
-			style={ { height: PREVIEW_HEIGHT } }
+			style={ fill ? undefined : { height } }
 		>
 			{ /* Same origin so the theme's own fonts load. Never add
 			     allow-scripts: together the two undo the sandbox. */ }
@@ -59,7 +66,7 @@ function Preview( { html } ) {
 				srcDoc={ html }
 				style={ {
 					width: PREVIEW_WIDTH,
-					height: PREVIEW_HEIGHT / scale,
+					height: height / scale,
 					transform: `scale(${ scale })`,
 				} }
 			/>
@@ -119,9 +126,10 @@ function closedNote( { state, message, usesCredits } ) {
  * @param {boolean} [props.inEditor]     Shown beside the block editor, where
  *                                       redrawing a made page would be undone
  *                                       by the next save.
+ * @param {Function} [props.onCost]      Counts what designing the page used.
  * @return {ReactElement}
  */
-export default function PageCard( { card, inEditor = false } ) {
+export default function PageCard( { card, inEditor = false, onCost } ) {
 	const { screen, isOpenPost } = useChatHost();
 	const [ info, setInfo ] = useState( card.state ? card : null );
 	const [ error, setError ] = useState( '' );
@@ -132,6 +140,7 @@ export default function PageCard( { card, inEditor = false } ) {
 	const [ picked, setPicked ] = useState( null );
 	const [ isRedrawing, setIsRedrawing ] = useState( false );
 	const [ isChoosing, setIsChoosing ] = useState( false );
+	const [ isDesigning, setIsDesigning ] = useState( false );
 	const designUsed = useContext( PageDesignContext );
 	const asked = useRef( 0 );
 	const cardRef = useRef( null );
@@ -257,6 +266,61 @@ export default function PageCard( { card, inEditor = false } ) {
 		}
 	}
 
+	async function designForMe( style, keep, feel ) {
+		++asked.current;
+		setPicked( null );
+		setIsDesigning( true );
+		setError( '' );
+		try {
+			const answer = await apiFetch( {
+				path: `${ path }/design`,
+				method: 'POST',
+				data: {
+					style,
+					feel,
+					keep_colours: keep.colours,
+					keep_fonts: keep.fonts,
+					keep_header: keep.header,
+				},
+			} );
+			setInfo( answer );
+			onCost?.( answer );
+		} catch ( e ) {
+			// A host that stops waiting sends its own page. The design is still
+			// being made, and is there on the next look.
+			if ( 'invalid_json' === e?.code || 'fetch_error' === e?.code ) {
+				setError(
+					__(
+						'This is taking longer than your host waits. Reload in a few minutes to see the design.',
+						'plume'
+					)
+				);
+			} else {
+				fail( e );
+				// A design that failed after the AI answered still used credits.
+				const used = e?.data?.credits;
+				if ( used > 0 ) {
+					onCost?.( e.data );
+					setError( ( message ) =>
+						sprintf(
+							/* translators: 1: what went wrong. 2: number of credits. */
+							_n(
+								'%1$s It used %2$d credit.',
+								'%1$s It used %2$d credits.',
+								used,
+								'plume'
+							),
+							message,
+							used
+						)
+					);
+				}
+			}
+		} finally {
+			setIsDesigning( false );
+		}
+	}
+
 	const state = info?.state;
 	// The page already open is not offered to be opened.
 	const isHere =
@@ -277,7 +341,7 @@ export default function PageCard( { card, inEditor = false } ) {
 		<DesignButton
 			name={ shownDesign.name }
 			swatch={ shownDesign.swatch }
-			disabled={ isRedrawing || isOpening }
+			disabled={ isRedrawing || isOpening || isDesigning }
 			onClick={ () => setIsChoosing( true ) }
 		/>
 	);
@@ -299,6 +363,15 @@ export default function PageCard( { card, inEditor = false } ) {
 									'plume'
 								),
 								card.from
+							) }
+						</p>
+					) }
+					{ card.from_site && (
+						<p className="plume-page-card__note">
+							{ sprintf(
+								/* translators: %s: a website's host, such as example.com. */
+								__( 'Words from %s', 'plume' ),
+								card.from_site
 							) }
 						</p>
 					) }
@@ -337,6 +410,14 @@ export default function PageCard( { card, inEditor = false } ) {
 							) }
 						</p>
 					) }
+					{ isDesigning && (
+						<p className="plume-page-card__note" role="status">
+							{ __(
+								'Designing your page. This takes a minute or two.',
+								'plume'
+							) }
+						</p>
+					) }
 					{ ( 'ready' === state ||
 						( 'made' === state && info.edit_url && ! isHere ) ) && (
 						<div className="plume-page-card__actions">
@@ -345,7 +426,7 @@ export default function PageCard( { card, inEditor = false } ) {
 									__next40pxDefaultSize
 									variant="primary"
 									isBusy={ isOpening }
-									disabled={ isOpening }
+									disabled={ isOpening || isDesigning }
 									onClick={ open }
 								>
 									{ __( 'Open the page', 'plume' ) }
@@ -367,6 +448,11 @@ export default function PageCard( { card, inEditor = false } ) {
 							{ closedNote( info ) }
 						</p>
 					) }
+					{ info?.notice && (
+						<p className="plume-page-card__note" role="status">
+							{ info.notice }
+						</p>
+					) }
 					{ error && (
 						<p className="plume-page-card__error" role="alert">
 							{ error }
@@ -378,8 +464,20 @@ export default function PageCard( { card, inEditor = false } ) {
 						selected={ look }
 						pageId={ card.id }
 						changesDraft={ 'made' === state }
+						ownDesign={ info.own_design }
+						designForMe={ info.design_for_me }
+						ownPreview={
+							'ai' === info.look && info.preview ? (
+								<Preview html={ info.preview } fill />
+							) : null
+						}
+						onDesign={ designForMe }
 						onUsed={ ( next, label ) => {
-							designUsed( next, label );
+							// The page's own design is this card's alone, so
+							// the message box does not take it up.
+							if ( 'ai' !== next ) {
+								designUsed( next, label );
+							}
 							// One of Plume's own designs, kept, needs nothing. A
 							// saved one may have changed since the card was drawn.
 							const builtIn = designs().some(
@@ -408,10 +506,18 @@ export default function PageCard( { card, inEditor = false } ) {
 			{ hintUrl && ! inEditor && (
 				<ProHint
 					url={ hintUrl }
-					text={ __(
-						'Making more pages? Plume Pro can write your main pages together, in this design.',
-						'plume'
-					) }
+					text={
+						// Plume Pro cannot write pages in a design of one page's own.
+						'ai' === info?.look
+							? __(
+									'Making more pages? Plume Pro can write your main pages together.',
+									'plume'
+								)
+							: __(
+									'Making more pages? Plume Pro can write your main pages together, in this design.',
+									'plume'
+								)
+					}
 					placement="chat_pages"
 					closePath="/plume/v1/pages/hint"
 					screen={ screen }

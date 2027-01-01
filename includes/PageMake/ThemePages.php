@@ -530,12 +530,76 @@ final class ThemePages {
 	}
 
 	/**
+	 * The page template Plume adds for a page without the theme's header and footer.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const BARE_TEMPLATE = 'plume-no-header-footer';
+
+	/**
+	 * Whether this person can have a page without the theme's header and footer. It takes a block
+	 * theme, and the right the Site Editor asks for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id The person.
+	 * @return bool
+	 */
+	public static function can_drop_header( int $user_id ): bool {
+		return \wp_is_block_theme() && \user_can( $user_id, 'edit_theme_options' );
+	}
+
+	/**
+	 * Whether a page uses that template.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return bool
+	 */
+	public static function is_bare( int $post_id ): bool {
+		return self::BARE_TEMPLATE === \get_post_meta( $post_id, '_wp_page_template', true );
+	}
+
+	/**
+	 * Make sure the theme has the template. It is saved as the Site Editor saves one, so it stays
+	 * without Plume. One already there is left as its owner has it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool False when it could not be saved.
+	 */
+	public static function add_bare_template(): bool {
+		if ( null !== \get_block_template( \get_stylesheet() . '//' . self::BARE_TEMPLATE ) ) {
+			return true;
+		}
+
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/templates' );
+		$request->set_param( 'slug', self::BARE_TEMPLATE );
+		$request->set_param( 'title', \__( 'Page without header and footer', 'plume' ) );
+		$request->set_param(
+			'content',
+			'<!-- wp:group {"tagName":"main","layout":{"type":"default"}} -->' . "\n"
+			. '<main class="wp-block-group"><!-- wp:post-content {"layout":{"type":"constrained"}} /--></main>' . "\n"
+			. '<!-- /wp:group -->'
+		);
+
+		return ! \rest_do_request( $request )->is_error();
+	}
+
+	/**
 	 * What to do for a new page on the active theme.
 	 *
 	 * @since NEXT_VERSION
+	 * @param bool $bare Whether the page goes without the theme's header and footer.
 	 * @return array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>}
 	 */
-	public static function for_page(): array {
+	public static function for_page( bool $bare = false ): array {
+		if ( $bare && \wp_is_block_theme() ) {
+			return [
+				'shows_title' => false,
+				'template'    => self::BARE_TEMPLATE,
+				'meta'        => [],
+			];
+		}
+
 		$theme  = \wp_get_theme();
 		$themes = self::active_themes();
 

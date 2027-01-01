@@ -209,6 +209,8 @@ class DesignForMeTest extends IntegrationTestCase {
 		} else {
 			$this->assertArrayNotHasKey( '@mobile', $first );
 		}
+		// Without its own layout box, a margin inside a section can move the one above.
+		$this->assertStringContainsString( 'contain:layout!important', $first['css'] );
 		// WordPress reads what follows a rule as part of it, so the section's own come first.
 		$this->assertLessThan( strpos( $first['css'], '&' ), strpos( $first['css'], 'padding:6rem 1rem' ) );
 		$this->assertNull( PageSource::of( $post_id ) );
@@ -287,13 +289,19 @@ class DesignForMeTest extends IntegrationTestCase {
 		$this->assertMatchesRegularExpression( '/<!-- wp:button \{[^\n]*(backgroundColor|"background")/', $content );
 	}
 
-	public function test_a_block_theme_leaves_a_designed_buttons_colours_to_its_styling(): void {
-		if ( ! wp_is_block_theme() ) {
-			$this->markTestSkipped( 'Needs a block theme.' );
-		}
+	public function test_a_designed_button_on_the_accent_colour_takes_the_sections_colours_the_other_way_round(): void {
+		$theme = get_stylesheet();
+		switch_theme( 'twentytwentyfive' );
+		$content = $this->designed_order_page();
+		switch_theme( $theme );
 
-		// Colours stated on the button would beat what the design says of a part it repaints.
-		$this->assertDoesNotMatchRegularExpression( '/<!-- wp:button \{[^\n]*(backgroundColor|"background")/', $this->designed_order_page() );
+		$blocks  = array_values( array_filter( parse_blocks( $content ), static fn( array $block ): bool => null !== $block['blockName'] ) );
+		$section = $blocks[1]['attrs']['style']['color'];
+		preg_match( '/<!-- wp:button (\{.*?\}) -->/', $content, $found );
+		$button = json_decode( $found[1] ?? '{}', true )['style']['color'] ?? [];
+
+		$this->assertSame( $section['text'], $button['background'] );
+		$this->assertSame( $section['background'], $button['text'] );
 	}
 
 	/**

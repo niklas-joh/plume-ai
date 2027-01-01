@@ -1,9 +1,11 @@
 /**
  * Ask for a long page in the owner's words, then have it designed for them in
- * one of the styles. The real model writes the page and its styling. The
+ * one of the styles, with new fonts and without the theme's header and footer.
+ * The real model writes the page, its styling and its choice of fonts. The
  * scenario opens the draft, shows what a visitor would see and says how long
- * the design took, whether the editor accepts every block and whether anything
- * is wider than the screen.
+ * the design took, whether the editor accepts every block, whether anything is
+ * wider than the screen, which fonts the words are in and whether the header
+ * went.
  */
 'use strict';
 
@@ -18,6 +20,9 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await designer
 		.locator( '.plume-designer__item', { hasText: 'Poster' } )
 		.click();
+	await designer.getByRole( 'button', { name: 'Customise' } ).click();
+	await designer.getByLabel( 'Fonts' ).uncheck();
+	await designer.getByLabel( 'Header and footer' ).uncheck();
 	await shot( 'designer' );
 
 	const started = Date.now();
@@ -75,6 +80,15 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await page.setViewportSize( { width: 1280, height: 800 } );
 
 	const words = await page.locator( 'main' ).innerText();
+	const headers = await page.locator( 'header.wp-block-template-part' ).count();
+	const fontOf = ( part ) =>
+		page
+			.locator( part )
+			.first()
+			.evaluate( ( node ) => window.getComputedStyle( node ).fontFamily );
+	const fonts = `${ await fontOf( 'main h1' ) } for the heading, ${ await fontOf(
+		'main p'
+	) } for the words`;
 	const found = ( yes ) => ( yes ? 'yes' : 'no' );
 	return [
 		`design took ${ seconds } seconds`,
@@ -82,5 +96,7 @@ module.exports = async ( { page, url, ask, shot } ) => {
 		`wider than the screen by: ${ wider.join( ', ' ) }`,
 		`price on the page: ${ found( words.includes( '£25' ) ) }`,
 		`opening days on the page: ${ found( /Tuesday/i.test( words ) ) }`,
+		`fonts: ${ fonts }`,
+		`theme header on the page: ${ found( headers > 0 ) }`,
 	];
 };

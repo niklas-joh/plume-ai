@@ -133,9 +133,13 @@ final class PageRedraw {
 			'sections' => $sections,
 		] = $found;
 
-		$design  = PageLooks::settings( $look ) + ( PageSource::light( $post->ID ) ? [ 'background' => 'light' ] : [] );
-		$made    = PageDesigner::of( (array) PageList::get( $id ), $look );
-		$content = PageBuilder::draw( $sections, $design, (bool) $meta['shows_title'], $made );
+		$design = PageLooks::settings( $look ) + ( PageSource::light( $post->ID ) ? [ 'background' => 'light' ] : [] );
+		$made   = PageDesigner::of( (array) PageList::get( $id ), $look );
+		// The template changes only to Plume's own, or back from it.
+		$bare        = PageDesigner::bare_for( $made, $sections, $user_id );
+		$theme       = $bare || ThemePages::is_bare( $post->ID ) ? ThemePages::for_page( $bare ) : null;
+		$shows_title = (bool) ( $theme['shows_title'] ?? $meta['shows_title'] );
+		$content     = PageBuilder::draw( $sections, $design, $shows_title, $made );
 		if ( \is_wp_error( $content ) ) {
 			return self::kept();
 		}
@@ -150,6 +154,14 @@ final class PageRedraw {
 			}
 		}
 
+		if ( null !== $theme ) {
+			if ( '' === $theme['template'] ) {
+				\delete_post_meta( $post->ID, '_wp_page_template' );
+			}
+			foreach ( ThemePages::meta_of( $theme ) as $key => $value ) {
+				\update_post_meta( $post->ID, $key, \wp_slash( $value ) );
+			}
+		}
 		\update_post_meta(
 			$post->ID,
 			PageMaker::META,
@@ -157,9 +169,10 @@ final class PageRedraw {
 				array_merge(
 					$meta,
 					[
-						'look'   => $look,
-						'design' => $design,
-						'built'  => md5( $content ),
+						'look'        => $look,
+						'design'      => $design,
+						'built'       => md5( $content ),
+						'shows_title' => $shows_title,
 					]
 				)
 			)

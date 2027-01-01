@@ -91,9 +91,9 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {Object}   [props.previews]     Sample address by look, in place of the server's.
  * @param {Object}   [props.page]         The open page: `apply( designId )` puts it into a design.
  * @param {Object}   [props.ownDesign]    `{ name }` of the design the AI has made for this card's page.
- * @param {Object}   [props.designForMe]  `{ uses_credits, examples }` when the AI can be asked to design the page.
+ * @param {Object}   [props.designForMe]  `{ uses_credits, examples, fonts, header }` when the AI can be asked to design the page.
  * @param {?ReactElement} [props.ownPreview] The page in that design, where the card shows it.
- * @param {Function} [props.onDesign]     Called with the style and whether to keep the theme's colours.
+ * @param {Function} [props.onDesign]     Called with the style and `{ colours, fonts, header }`, what stays as the theme has it.
  * @param {Function} [props.onUsed]       Called once kept with the design and `{ name, swatch }`.
  * @param {Function} [props.onChanged]    Called the same way after the site's designs change, with the person's own design.
  * @param {Function} props.onClose        Called when the dialog is closed.
@@ -128,7 +128,13 @@ export default function DesignerModal( {
 	// Where there is no room for the adjustments beside the designs, they take
 	// the designs' place.
 	const [ isAdjusting, setIsAdjusting ] = useState( false );
-	const [ keepColours, setKeepColours ] = useState( true );
+	// What the AI leaves as the theme has it.
+	const [ kept, setKept ] = useState( {
+		colours: true,
+		fonts: true,
+		header: true,
+	} );
+	const [ isCustomising, setIsCustomising ] = useState( false );
 	// Whether the preview shows what the AI's design in this style looks like.
 	const [ showExample, setShowExample ] = useState( false );
 	const adjustButtonRef = useRef( null );
@@ -212,7 +218,7 @@ export default function DesignerModal( {
 	const example = canDesign ? designForMe.examples?.[ selected ] : undefined;
 
 	function designIt() {
-		onDesign( selected, keepColours );
+		onDesign( selected, kept );
 		onClose();
 	}
 
@@ -630,12 +636,48 @@ export default function DesignerModal( {
 				</p>
 			) }
 			{ canDesign && (
-				<CheckboxControl
-					__nextHasNoMarginBottom
-					label={ __( 'Keep my theme’s colours', 'plume' ) }
-					checked={ keepColours }
-					onChange={ setKeepColours }
-				/>
+				<div className="plume-designer__keep">
+					<Button
+						variant="link"
+						aria-expanded={ isCustomising }
+						onClick={ () => setIsCustomising( ! isCustomising ) }
+					>
+						{ __( 'Customise', 'plume' ) }
+					</Button>
+					{ isCustomising && (
+						<fieldset>
+							<legend>
+								{ __( 'Keep from my theme', 'plume' ) }
+							</legend>
+							{ [
+								[ 'colours', __( 'Colours', 'plume' ) ],
+								[ 'fonts', __( 'Fonts', 'plume' ) ],
+								[
+									'header',
+									__( 'Header and footer', 'plume' ),
+								],
+							].map(
+								( [ part, label ] ) =>
+									// Colours can always be left to the design.
+									( 'colours' === part ||
+										designForMe[ part ] ) && (
+										<CheckboxControl
+											key={ part }
+											__nextHasNoMarginBottom
+											label={ label }
+											checked={ kept[ part ] }
+											onChange={ ( checked ) =>
+												setKept( {
+													...kept,
+													[ part ]: checked,
+												} )
+											}
+										/>
+									)
+							) }
+						</fieldset>
+					) }
+				</div>
 			) }
 			<div className="plume-designer__footer">
 				<p className="plume-designer__note">

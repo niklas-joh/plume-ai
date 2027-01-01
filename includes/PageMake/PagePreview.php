@@ -40,10 +40,11 @@ final class PagePreview {
 	 */
 	public static function document( array $lookup, string $look ): ?string {
 		[ $sections ] = PageMaker::still_usable( (array) $lookup['sections'] );
-		$theme        = ThemePages::for_page();
+		$made         = PageDesigner::of( $lookup, $look );
+		$theme        = ThemePages::for_page( PageDesigner::bare( $made, $sections ) );
 		$light        = DesignSettings::light( $lookup );
 		$design       = PageLooks::settings( $look ) + ( $light ? [ 'background' => 'light' ] : [] );
-		$content      = PageBuilder::draw( $sections, $design, $theme['shows_title'], PageDesigner::of( $lookup, $look ) );
+		$content      = PageBuilder::draw( $sections, $design, $theme['shows_title'], $made );
 
 		return \is_wp_error( $content ) ? null : self::of_content( $content, $theme['shows_title'], (string) $lookup['title'], $light );
 	}

@@ -348,6 +348,22 @@
 	outline-offset: -2px;
 }
 
+.plume-designer__keep {
+	margin-top: var(--plume-space-3, 12px);
+}
+
+.plume-designer__keep fieldset {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--plume-space-2, 8px) var(--plume-space-4, 16px);
+	margin-top: var(--plume-space-2, 8px);
+}
+
+.plume-designer__keep legend {
+	margin-bottom: var(--plume-space-2, 8px);
+	font-weight: 600;
+}
+
 .plume-designer .plume-designer__error {
 	margin-top: var(--plume-space-3, 12px);
 	color: var(--plume-color-error-text, #b91c1c);

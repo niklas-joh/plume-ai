@@ -77,6 +77,14 @@ final class PagesRestController {
 						'type'    => 'boolean',
 						'default' => true,
 					],
+					'keep_fonts'   => [
+						'type'    => 'boolean',
+						'default' => true,
+					],
+					'keep_header'  => [
+						'type'    => 'boolean',
+						'default' => true,
+					],
 				],
 			]
 		);
@@ -221,6 +229,9 @@ final class PagesRestController {
 			$answer['design_for_me'] = [
 				'uses_credits' => CreditStatus::is_metered(),
 				'examples'     => PageDesigner::examples(),
+				// What the person may leave to the design, besides the colours.
+				'fonts'        => DesignFonts::available( \get_current_user_id() ),
+				'header'       => ThemePages::can_drop_header( \get_current_user_id() ) && '' !== PageDesigner::first_title( (array) $lookup['sections'] ),
 			];
 		}
 
@@ -236,7 +247,7 @@ final class PagesRestController {
 	 */
 	public function design( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$id       = (string) $request['id'];
-		$designed = ( new PageDesigner() )->run( $id, \get_current_user_id(), (string) $request['style'], (bool) $request['keep_colours'] );
+		$designed = ( new PageDesigner() )->run( $id, \get_current_user_id(), (string) $request['style'], (bool) $request['keep_colours'], (bool) $request['keep_fonts'], (bool) $request['keep_header'] );
 		if ( \is_wp_error( $designed ) ) {
 			return $designed;
 		}
@@ -249,10 +260,7 @@ final class PagesRestController {
 		}
 		if ( ! \is_wp_error( $card ) ) {
 			$card->set_data(
-				$card->get_data() + [
-					'credits'       => $designed['credits'],
-					'credit_status' => CreditStatus::for_user(),
-				]
+				$card->get_data() + $designed + [ 'credit_status' => CreditStatus::for_user() ]
 			);
 		}
 

@@ -262,12 +262,13 @@ final class PageMaker {
 		}
 
 		[ $sections, $left_out ] = self::still_usable( (array) $list['sections'] );
-		$theme                   = ThemePages::for_page();
 		// A design deleted since the card was drawn must not quietly become another.
 		$made = PageDesigner::of( $list, $look );
 		if ( null !== $look && null === $made && PageLooks::enabled() && ! \in_array( $look, PageLooks::ids(), true ) ) {
 			return PageDesigns::gone();
 		}
+		// Without the right or the template, the page keeps the theme's header and footer.
+		$theme = ThemePages::for_page( PageDesigner::bare_for( $made, $sections, $user_id ) );
 		// A card sends the design it shows, which is only news when it is not the one kept with the list.
 		$picked  = null !== $look && ( $list['look'] ?? null ) !== $look;
 		$look    = null === $made ? PageLooks::choose( $look ?? $list['look'] ?? null, $user_id ) : PageDesigner::LOOK;

@@ -4,7 +4,8 @@
  *
  * Every outgoing request is stopped here. AI requests are written to a folder and wait for an
  * answer from the thread doing the try (`site.sh next` and `site.sh reply`), so the plugin only
- * gets what a model could work out from the request itself. WordPress makes no outside requests.
+ * gets what a model could work out from the request itself. The one thing WordPress fetches from
+ * outside is a font a design asks for, from WordPress.org and Google Fonts, which costs nothing.
  *
  * With `site.sh start --real-ai` the site is on Claude connected in WordPress instead, and
  * requests to Anthropic, and only those, leave through the spend guard of the connected check.
@@ -55,6 +56,11 @@ add_filter(
 
 		// The plugin reads the site's own pages as a visitor does. No other address gets out.
 		if ( plume_try_own_address( (string) $url ) ) {
+			return $pre;
+		}
+
+		// A design with new fonts reads WordPress's font list and fetches the files. Neither costs anything.
+		if ( 'GET' === ( $args['method'] ?? 'GET' ) && preg_match( '#^https://(?:s\.w\.org/images/fonts/|fonts\.gstatic\.com/)#', (string) $url ) ) {
 			return $pre;
 		}
 

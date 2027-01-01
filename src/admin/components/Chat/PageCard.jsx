@@ -266,7 +266,7 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 		}
 	}
 
-	async function designForMe( style, keepColours ) {
+	async function designForMe( style, keep ) {
 		++asked.current;
 		setPicked( null );
 		setIsDesigning( true );
@@ -275,7 +275,12 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 			const answer = await apiFetch( {
 				path: `${ path }/design`,
 				method: 'POST',
-				data: { style, keep_colours: keepColours },
+				data: {
+					style,
+					keep_colours: keep.colours,
+					keep_fonts: keep.fonts,
+					keep_header: keep.header,
+				},
 			} );
 			setInfo( answer );
 			onCost?.( answer );
@@ -433,6 +438,11 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 							{ closedNote( info ) }
 						</p>
 					) }
+					{ info?.notice && (
+						<p className="plume-page-card__note" role="status">
+							{ info.notice }
+						</p>
+					) }
 					{ error && (
 						<p className="plume-page-card__error" role="alert">
 							{ error }
@@ -486,10 +496,18 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 			{ hintUrl && ! inEditor && (
 				<ProHint
 					url={ hintUrl }
-					text={ __(
-						'Making more pages? Plume Pro can write your main pages together, in this design.',
-						'plume'
-					) }
+					text={
+						// Plume Pro cannot write pages in a design of one page's own.
+						'ai' === info?.look
+							? __(
+									'Making more pages? Plume Pro can write your main pages together.',
+									'plume'
+								)
+							: __(
+									'Making more pages? Plume Pro can write your main pages together, in this design.',
+									'plume'
+								)
+					}
 					placement="chat_pages"
 					closePath="/plume/v1/pages/hint"
 					screen={ screen }

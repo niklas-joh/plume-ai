@@ -116,6 +116,7 @@ Start a new site with a guided setup, give your existing site a fresh look, and 
 * See a run that is waiting to retry listed under Upcoming.
 * Choose which AI writes for you: SEO details, post drafts and picture descriptions all come from the one you pick in Plume.
 * Read in the readme and suggested privacy text how often Plume Pro checks your licence.
+* See a link to your licence when a Plume Pro update needs an active one.
 
 **Performance**
 

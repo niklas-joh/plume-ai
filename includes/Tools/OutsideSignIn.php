@@ -218,7 +218,7 @@ final class OutsideSignIn {
 	public static function register_client( \WP_REST_Request $request ): \WP_REST_Response {
 		$asked = (array) ( $request->get_json_params()['redirect_uris'] ?? [] );
 		if ( [ self::REDIRECT ] !== \array_values( $asked ) ) {
-			return self::error( 'invalid_redirect_uri', \__( 'Only Claude on the web, desktop and phone can sign in this way. Apps on your computer connect with an application password.', 'plume' ) );
+			return self::error( 'invalid_redirect_uri', \__( 'Only Claude on the web and phone can sign in this way. Apps on your computer connect with an application password.', 'plume' ) );
 		}
 
 		return new \WP_REST_Response(

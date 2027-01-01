@@ -25,12 +25,17 @@ class DetailsScreenshotsTest extends IntegrationTestCase {
 	 * @since NEXT_VERSION
 	 * @param array<string, string> $sections The window's sections.
 	 * @param string                $slug     The plugin asked about.
+	 * @param string                $name     The plugin name; omit to leave the property unset.
 	 * @return object
 	 */
-	private function details( array $sections, string $slug = 'plume-pro' ): object {
+	private function details( array $sections, string $slug = 'plume-pro', string $name = '' ): object {
+		$plugin = (object) [ 'sections' => $sections ];
+		if ( '' !== $name ) {
+			$plugin->name = $name;
+		}
 		return apply_filters(
 			'plugins_api',
-			(object) [ 'sections' => $sections ],
+			$plugin,
 			'plugin_information',
 			(object) [ 'slug' => $slug ]
 		);
@@ -55,15 +60,15 @@ class DetailsScreenshotsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A site with no newer release gets only a description from the SDK, and still sees the pictures.
+	 * When the SDK sends only its stand-in description, the installed readme fills the tabs and the pictures tab is added.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public function test_the_tab_is_added_when_there_is_only_a_description(): void {
-		$details = $this->details( [ 'description' => 'Upgrade Plume Pro to latest.' ] );
+		$details = $this->details( [ 'description' => 'Upgrade Plume Pro to latest.' ], 'plume-pro', 'Plume Pro' );
 
-		$this->assertSame( [ 'description', 'screenshots' ], array_keys( $details->sections ) );
+		$this->assertSame( [ 'description', 'screenshots', 'faq', 'changelog' ], array_keys( $details->sections ) );
 	}
 
 	/**

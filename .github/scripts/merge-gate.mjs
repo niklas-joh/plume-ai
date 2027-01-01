@@ -12,7 +12,8 @@
  *     and gate rules). Worker and proxy code is judged by impact, not path. A
  *     renamed file is judged by its old and new names, and a PR whose files cannot
  *     all be listed is T2
- *   - T2, `needs-owner` and `agent:blocked` PRs never pass: the owner merges T2
+ *   - `needs-owner` and `agent:blocked` PRs never pass, nor do paths marked
+ *     `owner`. Another T2 PR passes only with `claude-cleared`
  *   - the Claude review must have completed, and no open `code-review` +
  *     `blocking` issue for the PR may remain
  *   - every check run on the head commit has finished and is green: nothing may
@@ -40,6 +41,9 @@ export const CONTEXT = 'gate/merge';
 export const REVIEW_CHECK = 'claude-review';
 export const OWNER_LABEL = 'needs-owner';
 export const BLOCKED_LABEL = 'agent:blocked';
+// A T2 PR passes only with this label: Claude's approval gate cleared it (autonomy
+// policy, section 3). It never unlocks a path marked `owner`, or `needs-owner`.
+export const CLEARED_LABEL = 'claude-cleared';
 export const TIERS = [ 't0', 't1', 't2' ];
 
 // While a release summary PR (release-summary.yml) waits for the owner, PRs that
@@ -160,7 +164,10 @@ export const EXPECTED_CHECKS = [
 	},
 ];
 
-// Paths that make a change T2 regardless of its label.
+// Paths that make a change T2 regardless of its label. An entry marked `owner`
+// is always merged by the owner; the others can be cleared with CLEARED_LABEL.
+// The checks among them are cleared only when no check is removed or weakened,
+// which the gate cannot tell: the agent and its reviews have to.
 export const SENSITIVE = [
 	{
 		// The rest of the Worker and the proxy client are judged by impact, not
@@ -171,6 +178,7 @@ export const SENSITIVE = [
 		// security review cover them). The Worker config holds routes and bindings.
 		re: /^plume-proxy\/wrangler\.toml$/,
 		why: 'Worker config',
+		owner: true,
 	},
 	{
 		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|usageCounter|blocklist|tierSync)\.ts$/,
@@ -204,6 +212,7 @@ export const SENSITIVE = [
 			].join( '|' )
 		),
 		why: 'CI that holds secrets, deploys or releases, or the merge gate itself',
+		owner: true,
 	},
 	{
 		// The release stops when this check fails, so weakening it (including
@@ -219,12 +228,14 @@ export const SENSITIVE = [
 	{
 		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
 		why: 'release summary prompt and checker',
+		owner: true,
 	},
 	{
 		// These scripts run inside the release job, where the release token
 		// exists, and decide what the plugin pages say. Tests are not listed.
 		re: /^bin\/(readme-changelog|readme-changelog-pro|pr-changelog|changelog-targets|check-changelog-target|stamp-changelog-heading)\.mjs$/,
 		why: 'release changelog scripts',
+		owner: true,
 	},
 	{
 		re: /(^|\/)Licensing\/|freemius/i,
@@ -235,6 +246,7 @@ export const SENSITIVE = [
 		// the owner. Embedded copies under agents/ and commands/ stay T0/T1.
 		re: /^CLAUDE\.md$|^\.claude\/(CLAUDE\.md|settings\.json|(rules|personas)\/.+)$/,
 		why: 'agent instructions and gate rules',
+		owner: true,
 	},
 	{
 		// Plume Pro is judged by impact like the rest of the plugin, so routine
@@ -253,8 +265,14 @@ export const SENSITIVE = [
 	{
 		// .releaserc.json runs these inside the release job; check-wporg-zip.sh
 		// is what keeps Pro and Freemius code out of the WordPress.org zip.
-		re: /^\.releaserc\.json$|^bin\/(build-wporg|build-pro|check-wporg-zip|stamp-since-tags)\.sh$/,
+		re: /^\.releaserc\.json$|^bin\/(build-wporg|build-pro|stamp-since-tags)\.sh$/,
 		why: 'release pipeline',
+		owner: true,
+	},
+	{
+		// A check rather than a release setting: clearable when it is not weakened.
+		re: /^bin\/check-wporg-zip\.sh$/,
+		why: 'WordPress.org zip guard',
 	},
 ];
 
@@ -422,7 +440,11 @@ export function pollable( pr, now ) {
 	if ( pr.draft ) {
 		return { poll: false, reason: 'draft' };
 	}
-	const held = SCHEDULE_SKIP_LABELS.find( ( l ) => pr.labels.includes( l ) );
+	const held = SCHEDULE_SKIP_LABELS.find(
+		( l ) =>
+			pr.labels.includes( l ) &&
+			! ( l === 'risk:t2' && pr.labels.includes( CLEARED_LABEL ) )
+	);
 	if ( held ) {
 		return { poll: false, reason: `labelled ${ held }` };
 	}
@@ -519,6 +541,7 @@ export function evaluate( pr ) {
 		SENSITIVE.filter( ( s ) => s.re.test( f ) ).map( ( s ) => ( {
 			f,
 			why: s.why,
+			owner: s.owner,
 		} ) )
 	);
 	if ( hits.length && tier !== 't2' ) {
@@ -536,10 +559,21 @@ export function evaluate( pr ) {
 	if ( labels.has( BLOCKED_LABEL ) ) {
 		return res( 'failure', `Held: ${ BLOCKED_LABEL }` );
 	}
-	if ( tier === 't2' || labels.has( OWNER_LABEL ) ) {
+	const ownerHit = hits.find( ( h ) => h.owner );
+	if ( ownerHit ) {
 		return res(
 			'failure',
-			'Held for the owner (T2 / needs-owner): owner reviews and merges'
+			`Held for the owner: ${ ownerHit.f } (${ ownerHit.why })`
+		);
+	}
+	if ( labels.has( OWNER_LABEL ) || labels.has( RELEASE_HOLD_LABEL ) ) {
+		return res( 'failure', 'Held for the owner: owner reviews and merges' );
+	}
+	// A file list that may be short could hide an owner path, so no label clears it.
+	if ( tier === 't2' && ( pr.incomplete || ! labels.has( CLEARED_LABEL ) ) ) {
+		return res(
+			'failure',
+			`Held for the owner: T2 without ${ CLEARED_LABEL }`
 		);
 	}
 

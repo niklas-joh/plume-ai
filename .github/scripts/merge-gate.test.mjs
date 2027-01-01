@@ -811,3 +811,57 @@ test( 'whatever a held script imports is held too', () => {
 	}
 	assert.deepEqual( unheld, [] );
 } );
+
+test( 'claude-cleared lets a T2 PR merge, unless the owner must', () => {
+	const labels = [ 'risk:t2', 'claude-cleared' ];
+	const credits = [ 'plume-proxy/src/credits.ts' ];
+	assert.equal( run( { labels, files: credits } ).autoMerge, true );
+	for ( const held of [ 'needs-owner', 'release-pending', 'agent:blocked' ] ) {
+		const v = run( { labels: [ ...labels, held ], files: credits } );
+		assert.equal( v.autoMerge, false, held );
+	}
+	assert.equal( run( { labels, incomplete: true } ).autoMerge, false );
+} );
+
+test( 'claude-cleared never unlocks rules, gates, release or secret files', () => {
+	for ( const file of [
+		'CLAUDE.md',
+		'.claude/rules/autonomy-policy.md',
+		'.github/scripts/merge-gate.mjs',
+		'.github/workflows/release.yml',
+		'.releaserc.json',
+		'plume-proxy/wrangler.toml',
+	] ) {
+		const v = run( {
+			labels: [ 'risk:t2', 'claude-cleared' ],
+			files: [ file ],
+		} );
+		assert.equal( v.autoMerge, false, file );
+		assert.match( v.description, /Held for the owner/ );
+	}
+} );
+
+test( 'a check file needs claude-cleared', () => {
+	for ( const file of [
+		'tests/InstallCheck/run.sh',
+		'tests/Compat/run.mjs',
+		'bin/check-wporg-zip.sh',
+	] ) {
+		const files = [ file ];
+		assert.equal(
+			run( { labels: [ 'risk:t2' ], files } ).autoMerge,
+			false,
+			file
+		);
+		assert.equal(
+			run( { labels: [ 'risk:t2', 'claude-cleared' ], files } ).autoMerge,
+			true,
+			file
+		);
+	}
+} );
+
+test( 'the scheduled re-check polls a cleared T2 PR', () => {
+	const labels = [ 'risk:t2', 'claude-cleared' ];
+	assert.equal( pollable( { ...open, labels }, NOW ).poll, true );
+} );

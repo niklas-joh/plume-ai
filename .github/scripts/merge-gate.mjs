@@ -12,7 +12,8 @@
  *     and gate rules). Worker and proxy code is judged by impact, not path. A
  *     renamed file is judged by its old and new names, and a PR whose files cannot
  *     all be listed is T2
- *   - T2, `needs-owner` and `agent:blocked` PRs never pass: the owner merges T2
+ *   - `needs-owner` and `agent:blocked` PRs never pass, nor do paths marked
+ *     `owner`. Another T2 PR passes only with `claude-cleared`
  *   - the Claude review must have completed, and no open `code-review` +
  *     `blocking` issue for the PR may remain
  *   - every check run on the head commit has finished and is green: nothing may
@@ -27,7 +28,7 @@
  * checks out or executes PR code.
  *
  * Usage: node merge-gate.mjs <pr-number> [--scheduled]
- *        --scheduled: the cron pass; skips draft, held (risk:t2, needs-owner,
+ *        --scheduled: the cron pass; skips draft, held (risk:t2 unless cleared, needs-owner,
  *        agent:blocked), stale (14 days) and already timed-out PRs
  * Env:   GITHUB_TOKEN (statuses:write, read PRs/issues/checks), GITHUB_REPOSITORY,
  *        AUTO_MERGE_TOKEN (optional; a PAT so the merge triggers downstream workflows
@@ -40,6 +41,9 @@ export const CONTEXT = 'gate/merge';
 export const REVIEW_CHECK = 'claude-review';
 export const OWNER_LABEL = 'needs-owner';
 export const BLOCKED_LABEL = 'agent:blocked';
+// A T2 PR passes only with this label: Claude's approval gate cleared it (autonomy
+// policy, section 3). It never unlocks a path marked `owner`, or `needs-owner`.
+export const CLEARED_LABEL = 'claude-cleared';
 export const TIERS = [ 't0', 't1', 't2' ];
 
 // While a release summary PR (release-summary.yml) waits for the owner, PRs that
@@ -160,7 +164,10 @@ export const EXPECTED_CHECKS = [
 	},
 ];
 
-// Paths that make a change T2 regardless of its label.
+// Paths that make a change T2 regardless of its label. An entry marked `owner`
+// is always merged by the owner; the others can be cleared with CLEARED_LABEL.
+// The checks among them are cleared only when no check is removed or weakened,
+// which the gate cannot tell: the agent and its reviews have to.
 export const SENSITIVE = [
 	{
 		// The rest of the Worker and the proxy client are judged by impact, not
@@ -171,6 +178,7 @@ export const SENSITIVE = [
 		// security review cover them). The Worker config holds routes and bindings.
 		re: /^plume-proxy\/wrangler\.toml$/,
 		why: 'Worker config',
+		owner: true,
 	},
 	{
 		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|usageCounter|blocklist|tierSync)\.ts$/,
@@ -204,6 +212,7 @@ export const SENSITIVE = [
 			].join( '|' )
 		),
 		why: 'CI that holds secrets, deploys or releases, or the merge gate itself',
+		owner: true,
 	},
 	{
 		// The release stops when this check fails, so weakening it (including
@@ -219,12 +228,14 @@ export const SENSITIVE = [
 	{
 		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
 		why: 'release summary prompt and checker',
+		owner: true,
 	},
 	{
 		// These scripts run inside the release job, where the release token
 		// exists, and decide what the plugin pages say. Tests are not listed.
 		re: /^bin\/(readme-changelog|readme-changelog-pro|pr-changelog|changelog-targets|check-changelog-target|stamp-changelog-heading)\.mjs$/,
 		why: 'release changelog scripts',
+		owner: true,
 	},
 	{
 		re: /(^|\/)Licensing\/|freemius/i,
@@ -235,6 +246,7 @@ export const SENSITIVE = [
 		// the owner. Embedded copies under agents/ and commands/ stay T0/T1.
 		re: /^CLAUDE\.md$|^\.claude\/(CLAUDE\.md|settings\.json|(rules|personas)\/.+)$/,
 		why: 'agent instructions and gate rules',
+		owner: true,
 	},
 	{
 		// Plume Pro is judged by impact like the rest of the plugin, so routine
@@ -249,12 +261,23 @@ export const SENSITIVE = [
 		re: /^plume-pro\/(plume-pro\.php|composer\.(json|lock)|readme\.txt|uninstall\.php|includes\/Core\/(Compat|Plugin)\.php|includes\/Skills\/PlanMyWeek\.php)$/,
 		why: 'Plume Pro licensing set-up, compatibility, dependencies or listing',
 	},
-	{ re: /^uninstall\.php$/, why: 'deletes user data' },
+	{ re: /^uninstall\.php$/, why: 'deletes user data', owner: true },
 	{
 		// .releaserc.json runs these inside the release job; check-wporg-zip.sh
 		// is what keeps Pro and Freemius code out of the WordPress.org zip.
-		re: /^\.releaserc\.json$|^bin\/(build-wporg|build-pro|check-wporg-zip|stamp-since-tags)\.sh$/,
+		re: /^\.releaserc\.json$|^bin\/(build-wporg|build-pro|stamp-since-tags)\.sh$/,
 		why: 'release pipeline',
+		owner: true,
+	},
+	{
+		re: /^bin\/setup-merge-gate\.sh$|^\.github\/(dependabot\.yml|CODEOWNERS)$/,
+		why: 'repository settings',
+		owner: true,
+	},
+	{
+		// A check rather than a release setting: clearable when it is not weakened.
+		re: /^bin\/check-wporg-zip\.sh$/,
+		why: 'WordPress.org zip guard',
 	},
 ];
 
@@ -422,7 +445,11 @@ export function pollable( pr, now ) {
 	if ( pr.draft ) {
 		return { poll: false, reason: 'draft' };
 	}
-	const held = SCHEDULE_SKIP_LABELS.find( ( l ) => pr.labels.includes( l ) );
+	const held = SCHEDULE_SKIP_LABELS.find(
+		( l ) =>
+			pr.labels.includes( l ) &&
+			! ( l === 'risk:t2' && pr.labels.includes( CLEARED_LABEL ) )
+	);
 	if ( held ) {
 		return { poll: false, reason: `labelled ${ held }` };
 	}
@@ -450,6 +477,7 @@ export function pollable( pr, now ) {
  * @param {boolean} pr.draft
  * @param {string}  pr.author      login of the PR author
  * @param {string[]} pr.labels
+ * @param {boolean} [pr.cleared]  the claude-cleared label is current (see clearanceCurrent)
  * @param {string[]} pr.files      changed paths, old names of renamed files included
  * @param {string[]} [pr.currentFiles] changed paths under their new names only; defaults to files
  * @param {boolean} [pr.incomplete]   the changed files could not all be listed
@@ -519,6 +547,7 @@ export function evaluate( pr ) {
 		SENSITIVE.filter( ( s ) => s.re.test( f ) ).map( ( s ) => ( {
 			f,
 			why: s.why,
+			owner: s.owner,
 		} ) )
 	);
 	if ( hits.length && tier !== 't2' ) {
@@ -536,10 +565,30 @@ export function evaluate( pr ) {
 	if ( labels.has( BLOCKED_LABEL ) ) {
 		return res( 'failure', `Held: ${ BLOCKED_LABEL }` );
 	}
-	if ( tier === 't2' || labels.has( OWNER_LABEL ) ) {
+	const ownerHit = hits.find( ( h ) => h.owner );
+	if ( ownerHit ) {
 		return res(
 			'failure',
-			'Held for the owner (T2 / needs-owner): owner reviews and merges'
+			`Held for the owner: ${ ownerHit.f } (${ ownerHit.why })`
+		);
+	}
+	if ( labels.has( OWNER_LABEL ) || labels.has( RELEASE_HOLD_LABEL ) ) {
+		return res( 'failure', 'Held for the owner: owner reviews and merges' );
+	}
+	// A file list that may be short could hide an owner path, so no label clears it.
+	if ( tier === 't2' && pr.incomplete ) {
+		return res(
+			'failure',
+			'Held for the owner: not every changed file could be listed'
+		);
+	}
+	if (
+		tier === 't2' &&
+		( ! labels.has( CLEARED_LABEL ) || pr.cleared !== true )
+	) {
+		return res(
+			'failure',
+			`Held for the owner: T2 without a current ${ CLEARED_LABEL } label`
 		);
 	}
 
@@ -593,6 +642,49 @@ export function evaluate( pr ) {
 		return res( 'failure', `Blocking review issue(s) open: ${ list }` );
 	}
 	return res( 'success', `Passed (${ tier.toUpperCase() }); merging`, true );
+}
+
+/**
+ * Whether the `claude-cleared` label still counts. It approves what was there when
+ * it was added, so a later push voids it, and a fork's branch never counts. Times
+ * are GitHub's own: the label event against the first check suite of the head
+ * commit. Anything missing fails closed.
+ *
+ * @param {Object}   input
+ * @param {Array<{event: string, created_at: string, label?: {name: string}}>} input.events PR issue events.
+ * @param {Array<{created_at: string}>} input.suites Check suites of the head commit.
+ * @param {?string}  input.headRepo owner/name the head branch is in.
+ * @param {string}   input.repo     owner/name of this repository.
+ * @return {boolean} True only when the label is newer than the head commit's arrival.
+ */
+export function clearanceCurrent( { events, suites, headRepo, repo } ) {
+	const labelled = events
+		.filter(
+			( e ) => e.event === 'labeled' && e.label?.name === CLEARED_LABEL
+		)
+		.map( ( e ) => Date.parse( e.created_at ) );
+	const arrived = suites.map( ( s ) => Date.parse( s.created_at ) );
+	return (
+		headRepo === repo &&
+		labelled.length > 0 &&
+		arrived.length > 0 &&
+		Math.max( ...labelled ) > Math.min( ...arrived )
+	);
+}
+
+async function isCleared( repo, pr ) {
+	if ( ! pr.labels.some( ( l ) => l.name === CLEARED_LABEL ) ) {
+		return false;
+	}
+	const { check_suites: suites } = await gh(
+		`/repos/${ repo }/commits/${ pr.head.sha }/check-suites?per_page=100`
+	);
+	return clearanceCurrent( {
+		events: await paged( `/repos/${ repo }/issues/${ pr.number }/events` ),
+		suites,
+		headRepo: pr.head.repo?.full_name,
+		repo,
+	} );
 }
 
 // ── GitHub I/O ─────────────────────────────────────────────────────────────
@@ -865,6 +957,7 @@ async function main() {
 			: null,
 		author: pr.user.login,
 		labels: pr.labels.map( ( l ) => l.name ),
+		cleared: await isCleared( repo, pr ),
 		files: changedPaths( rows ),
 		currentFiles: rows.map( ( f ) => f.filename ),
 		incomplete: listIncomplete( pr.changed_files, rows.length ),

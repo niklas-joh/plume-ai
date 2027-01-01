@@ -272,7 +272,7 @@ Write the plan as a comment on a tracking issue titled `Triage <date>`, or in th
 
 **Gate:**
 - **T0/T1 groups** go to Phase 7 once both reviewers' verdicts are LGTM (after revisions). Add the engineering-manager and executive persona verdicts for T1, and security-reviewer/cfo where the policy requires them. Do not wait for a reply.
-- **T2 groups** (releases, licensing/credits/pricing, migrations, deletions, secrets, workflow permissions): don't implement them. Label the issues `needs-owner`, list them in the tracking issue and stop for those groups only.
+- **T2 groups** (releases, licensing/credits/pricing, migrations, deletions, secrets, workflow permissions): don't implement them. Label the issues `needs-owner` if they are on the policy's GitHub list (otherwise ask in Claude), list them in the tracking issue and stop for those groups only.
 - **Interactive mode:** if the owner is in the session and asks to review the plan first, wait for them.
 
 ---

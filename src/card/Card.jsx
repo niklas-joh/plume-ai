@@ -127,6 +127,9 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 	const folded = FOLDED[ view?.status ];
 	const approved = view?.status === 'approved';
 	const waiting = view?.status === 'waiting';
+	// Also what can only be approved in Plume, which comes with its text and no code.
+	const readable =
+		waiting || ( view?.status === 'review' && view.after !== undefined );
 	const postStatus = view?.post_status ?? 'draft';
 	const isLive = postStatus === 'publish';
 
@@ -160,7 +163,7 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 				</header>
 			) }
 
-			{ waiting && (
+			{ readable && (
 				// Links are there to be read. The handler also sees a link opened by key.
 				<div
 					className="plume-card__body"

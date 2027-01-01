@@ -121,6 +121,24 @@ describe( 'Card', () => {
 		} );
 	} );
 
+	it( 'shows the text to an app that may not approve, with no button to press it through', async () => {
+		callTool.mockResolvedValueOnce( {
+			...WAITING,
+			status: 'review',
+			code: undefined,
+			saves_as: undefined,
+		} );
+		await render();
+
+		expect( container.textContent ).toContain( 'Autumn menu' );
+		expect( container.textContent ).toContain( 'Soup is back.' );
+		expect(
+			[ ...container.querySelectorAll( 'button' ) ].map(
+				( one ) => one.textContent
+			)
+		).toEqual( [ 'Review in Plume' ] );
+	} );
+
 	it( 'shows links in the text without following them', async () => {
 		callTool.mockResolvedValueOnce( WAITING );
 		await render();

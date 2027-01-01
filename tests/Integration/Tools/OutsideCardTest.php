@@ -96,7 +96,7 @@ class OutsideCardTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Drawing cards is not enough: the person has to allow the app before it sees the text or a code.
+	 * Drawing cards shows the text. The person has to allow the app before it gets a code.
 	 *
 	 * @return void
 	 */
@@ -106,8 +106,10 @@ class OutsideCardTest extends IntegrationTestCase {
 
 		$shown = $this->show( $first );
 		$this->assertSame( 'review', $shown['status'] );
+		$this->assertSame( 'Autumn menu', $shown['title'] );
+		$this->assertStringContainsString( 'Soup is back.', $shown['after'] );
 		$this->assertArrayNotHasKey( 'code', $shown );
-		$this->assertArrayNotHasKey( 'after', $shown );
+		$this->assertArrayNotHasKey( 'saves_as', $shown );
 		$this->assertSame( 'refused', $this->decide( $first, 'guess' )['status'] );
 
 		unset( $GLOBALS['wp_rest_application_password_uuid'] );
@@ -132,6 +134,49 @@ class OutsideCardTest extends IntegrationTestCase {
 		$checked = OutsideServer::call( 'check_suggestion', [ 'suggestion' => $first['suggestion'] ] );
 		$this->assertSame( 'approved', $checked['status'] );
 		$this->assertSame( 'The person approved it on Plume\'s card.', $checked['note'] );
+	}
+
+	/**
+	 * A card that cannot approve leaves the waiting change as it was, so that what the person was
+	 * last shown in Plume is still what a later approval is checked against.
+	 *
+	 * @return void
+	 */
+	public function test_a_card_that_cannot_approve_leaves_the_plan_alone(): void {
+		$this->connect();
+		$post  = self::factory()->post->create(
+			[
+				'post_author'  => $this->admin,
+				'post_content' => 'Old words.',
+			]
+		);
+		$first = $this->suggest_change( $post, 'New words.' );
+		$key   = "plume_plan_{$this->admin}_{$first['version']}";
+		$plan  = get_transient( $key );
+
+		$shown = $this->show( $first );
+
+		$this->assertSame( 'review', $shown['status'] );
+		$this->assertStringContainsString( 'Old words.', $shown['before'] );
+		$this->assertStringContainsString( 'New words.', $shown['after'] );
+		$this->assertFalse( $shown['is_new'] );
+		$this->assertSame( 'publish', $shown['post_status'] );
+		$this->assertSame( $plan, get_transient( $key ) );
+	}
+
+	/**
+	 * The AI is not asked to repeat text that a card shows.
+	 *
+	 * @return void
+	 */
+	public function test_the_app_repeats_the_text_only_without_a_card(): void {
+		OutsideCard::seen( null );
+		$plain = OutsideServer::call( 'plan_post', self::POST );
+		$this->assertStringStartsWith( 'Show the person this title and text', $plain['note'] );
+
+		$this->connect();
+		$drawn = OutsideServer::call( 'plan_post', self::POST );
+		$this->assertStringContainsString( 'Do not repeat the text. Give them the link', $drawn['note'] );
 	}
 
 	/**
@@ -203,6 +248,7 @@ class OutsideCardTest extends IntegrationTestCase {
 		$shown = $this->show( $first );
 
 		$this->assertSame( 'review', $shown['status'] );
+		$this->assertStringContainsString( 'Soup is back.', $shown['after'] );
 		$this->assertArrayNotHasKey( 'code', $shown );
 	}
 

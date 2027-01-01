@@ -607,11 +607,16 @@ final class OutsideServer {
 			return $told;
 		}
 
+		$note = 'Show the person this title and text as they are, with the link to review and approve them.';
+		if ( OutsideCard::offered() ) {
+			$note = 'Plume shows the person a card here with this change, where they can approve or discard it. Do not repeat the text. If they see no card, give them the link.';
+		} elseif ( OutsideCard::drawn() ) {
+			$note = 'Plume shows the person a card here with this change. Do not repeat the text. Give them the link to review and approve it. If they say they see no card, show them the title and text.';
+		}
+
 		// The words that really wait, so that the app shows those and not what it meant to send.
 		return [
-			'note'    => OutsideCard::offered()
-				? 'Plume shows the person a card here with this change, where they can approve or discard it. Do not repeat the text. If they see no card, give them the link.'
-				: 'Show the person this title and text as they are, with the link to review and approve them.',
+			'note'    => $note,
 			'title'   => $title,
 			'content' => (string) ( $result['new_content'] ?? $result['content'] ?? '' ),
 		] + $told;

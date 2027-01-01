@@ -148,6 +148,7 @@ test( 'sensitive paths require T2', () => {
 
 test( 'plain CI and Worker dependency changes are judged by impact, not path', () => {
 	for ( const f of [
+		'.github/actions/setup-wp-env/action.yml',
 		'.github/workflows/ci.yml',
 		'.github/workflows/pr-title.yml',
 		'.github/scripts/pr-screenshots.mjs',

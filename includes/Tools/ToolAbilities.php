@@ -16,6 +16,7 @@ use Plume\PageKit\SectionList;
 use Plume\PageMake\PageDesigner;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
+use Plume\PageMake\SitePage;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -918,6 +919,14 @@ final class ToolAbilities {
 			],
 		] : [];
 
+		// Another website is a second source to write from, where this server can read one safely.
+		$site = SitePage::is_on() ? [
+			'from_address' => [
+				'type'        => 'string',
+				'description' => 'Address of a page on another website to write the new page from. Only one the user typed in their latest message.',
+			],
+		] : [];
+
 		$background = [
 			'type'        => 'string',
 			'enum'        => [ 'light' ],
@@ -927,7 +936,7 @@ final class ToolAbilities {
 		return [
 			'name'             => 'plan_page',
 			'description'      => 'Write a new page for the user, who sees a preview card and opens it as a draft in the WordPress editor. Call it whenever the user asks for a page, such as a contact, about or services page, and never plan_post. First call it with only a title, along with any lookups such as pictures: it answers with the rules for writing the page. Then call it again with analysis, sections and to_check. Nothing is saved until the user opens it. One page per message: if several are asked for, make the first and offer the next.'
-				. ' ' . PageTools::WORDS_FIRST
+				. ' ' . PageTools::words_first()
 				. ( $versions ? ' To make a new version of an existing page, call it once with its ID in from_page and no sections: Plume reads that page and writes the new sections as a separate draft, and the page stays as it is.' : '' ),
 			'parameters'       => [
 				'properties' => [
@@ -936,7 +945,7 @@ final class ToolAbilities {
 					'sections'   => $outline,
 					'to_check'   => $outline,
 					'background' => $background,
-				] + $from,
+				] + $from + $site,
 				'required'   => [ 'title' ],
 			],
 			'model_parameters' => [
@@ -959,7 +968,7 @@ final class ToolAbilities {
 					],
 					'to_check'   => $check,
 					'background' => $background,
-				] + $from,
+				] + $from + $site,
 				'required'   => [ 'title' ],
 			],
 			'capability'       => 'edit_pages',
@@ -979,6 +988,7 @@ final class ToolAbilities {
 				'sections'     => [ 'type' => 'integer' ],
 				'error'        => [ 'type' => 'string' ],
 				'from'         => [ 'type' => 'string' ],
+				'from_site'    => [ 'type' => 'string' ],
 				'note'         => [ 'type' => 'string' ],
 				'credits_used' => [ 'type' => 'integer' ],
 			],

@@ -1268,13 +1268,26 @@ class ToolExecutorTest extends TestCase {
 			static fn( $user_id, $capability, $id = null, $key = null ) => 'rank_math_title' !== $key
 		);
 		// The alt text is read back after saving, so let it read what was written.
-		Functions\when( 'get_post_meta' )->justReturn( 'A guess' );
+		Functions\when( 'get_post_meta' )->alias( static fn( $id, $key = '' ) => '_plume_page_from_site' === $key ? '' : 'A guess' );
 
 		$result = $this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
 		putenv( 'CLAUDE_API_KEY=' );
 
 		$this->assertSame( [ 'meta_title' => 'cannot_edit_field' ], (array) $result['skipped'] );
 		$this->assertSame( [ 'excerpt', 'og_description', 'alt_text' ], $result['applied'] );
+	}
+
+	/** A page made from a website holds that website's words, so a change to it waits for the person. */
+	public function test_seo_details_for_a_page_from_a_website_wait_for_the_person(): void {
+		$this->stub_successful_seo_with_image( $bodies, true );
+		Functions\when( 'get_post_meta' )->alias( static fn( $id, $key = '' ) => '_plume_page_from_site' === $key ? 'hilltop.example.com' : 'A guess' );
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'wp_generate_uuid4' )->justReturn( 'plan-1' );
+
+		$result = $this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+		putenv( 'CLAUDE_API_KEY=' );
+
+		$this->assertSame( 'pending_approval', $result['status'] );
 	}
 
 	public function test_plan_post_errors_and_plan_data_are_unchanged_by_the_shared_helper(): void {

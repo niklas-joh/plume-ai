@@ -11,6 +11,7 @@ namespace Plume\Tests\Integration\PageMake;
 
 use Plume\Admin\AdminMenu;
 use Plume\PageKit\SectionKit;
+use Plume\PageMake\DesignFeels;
 use Plume\PageMake\SamplePage;
 use Plume\Tests\Integration\IntegrationTestCase;
 
@@ -100,6 +101,12 @@ class SamplePageTest extends IntegrationTestCase {
 
 		$this->assertStringContainsString( 'border-radius:0px', $square );
 		$this->assertSame( $drawn( [] ), $drawn( [ 'plume_corners' => 'neon' ] ) );
+	}
+
+	public function test_the_painted_looks_gradient_percentages_survive_scoping(): void {
+		$css = DesignFeels::sample_css( 'painted', true, true );
+
+		$this->assertStringContainsString( '55%', $css );
 	}
 
 	public function test_the_sample_shows_a_look_in_its_own_colours_unless_the_themes_are_kept(): void {

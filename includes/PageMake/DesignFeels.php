@@ -40,7 +40,7 @@ final class DesignFeels {
 	 * Every look by its ID. `fonts` is heading then body, by their Google Fonts names. `sample`
 	 * draws the example: `corners` as the designer's setting takes it, background and words for each
 	 * tone in the order plain, soft, strong and accent, the two font files with the heading's weight,
-	 * and CSS with `%` where the page's content is named.
+	 * and CSS with `%%SCOPE%%` where the page's content is named.
 	 *
 	 * @since NEXT_VERSION
 	 * @return array<string, array{name: string, text: string, fonts: string[], sample: array<string, mixed>}>
@@ -62,7 +62,7 @@ final class DesignFeels {
 					'colours' => [ [ '#ffffff', '#1b2631' ], [ '#eef1f3', '#1b2631' ], [ '#17384f', '#ffffff' ], [ '#2d5a73', '#ffffff' ] ],
 					'files'   => [ 'public-sans-700', 'public-sans-400' ],
 					'weight'  => 700,
-					'css'     => '% img{border-radius:6px!important}% .wp-block-button__link{border-radius:6px!important}',
+					'css'     => '%%SCOPE%% img{border-radius:6px!important}%%SCOPE%% .wp-block-button__link{border-radius:6px!important}',
 				],
 			],
 			'stylish'      => [
@@ -74,7 +74,7 @@ final class DesignFeels {
 					'colours' => [ [ '#f4f0e6', '#1b1916' ], [ '#e4ddcd', '#1b1916' ], [ '#1b1916', '#f4f0e6' ], [ '#aeb4a0', '#1b1916' ] ],
 					'files'   => [ 'bodoni-moda-400', 'jost-400' ],
 					'weight'  => 400,
-					'css'     => '% :is(h1,h2){font-style:italic;letter-spacing:-0.01em}% img{border-radius:0!important}% .wp-block-button__link{background:transparent!important;color:inherit!important;border:1px solid currentColor!important;border-radius:0!important;text-transform:uppercase;letter-spacing:0.18em;font-size:13px}',
+					'css'     => '%%SCOPE%% :is(h1,h2){font-style:italic;letter-spacing:-0.01em}%%SCOPE%% img{border-radius:0!important}%%SCOPE%% .wp-block-button__link{background:transparent!important;color:inherit!important;border:1px solid currentColor!important;border-radius:0!important;text-transform:uppercase;letter-spacing:0.18em;font-size:13px}',
 				],
 			],
 			'playful'      => [
@@ -86,7 +86,7 @@ final class DesignFeels {
 					'colours' => [ [ '#fff3d6', '#33190f' ], [ '#bde8ff', '#14264a' ], [ '#5b2a86', '#fff6e0' ], [ '#ff8a65', '#2b0f08' ] ],
 					'files'   => [ 'bagel-fat-one-400', 'nunito-400' ],
 					'weight'  => 400,
-					'css'     => '% img{border:4px solid #33190f;border-radius:28px!important;box-shadow:7px 7px 0 #33190f;rotate:-1deg}% .wp-block-button__link{border:3px solid #33190f!important;border-radius:999px!important;box-shadow:4px 4px 0 #33190f;font-weight:700}',
+					'css'     => '%%SCOPE%% img{border:4px solid #33190f;border-radius:28px!important;box-shadow:7px 7px 0 #33190f;rotate:-1deg}%%SCOPE%% .wp-block-button__link{border:3px solid #33190f!important;border-radius:999px!important;box-shadow:4px 4px 0 #33190f;font-weight:700}',
 				],
 			],
 			'painted'      => [
@@ -98,7 +98,7 @@ final class DesignFeels {
 					'colours' => [ [ '#f7efdc', '#3d2b21' ], [ '#efd8a6', '#3d2b21' ], [ '#365870', '#fcf4e3' ], [ '#a3482b', '#fff8ea' ] ],
 					'files'   => [ 'caveat-brush-400', 'karla-400' ],
 					'weight'  => 400,
-					'css'     => '% > .wp-block-group{background-image:radial-gradient(ellipse at 12% 20%,rgba(255,255,255,0.28),transparent 55%),radial-gradient(ellipse at 88% 80%,rgba(0,0,0,0.09),transparent 50%)}% h2::after{content:"";display:block;width:180px;height:11px;margin:6px auto 0;background:#a3482b;opacity:0.7;border-radius:100% 6px 80% 14px/45% 100% 25% 90%;rotate:-1.5deg}% img{border-radius:255px 15px 225px 15px/15px 225px 15px 255px!important}% .wp-block-button__link{border-radius:225px 18px 200px 16px/18px 200px 20px 235px!important}',
+					'css'     => '%%SCOPE%% > .wp-block-group{background-image:radial-gradient(ellipse at 12% 20%,rgba(255,255,255,0.28),transparent 55%),radial-gradient(ellipse at 88% 80%,rgba(0,0,0,0.09),transparent 50%)}%%SCOPE%% h2::after{content:"";display:block;width:180px;height:11px;margin:6px auto 0;background:#a3482b;opacity:0.7;border-radius:100% 6px 80% 14px/45% 100% 25% 90%;rotate:-1.5deg}%%SCOPE%% img{border-radius:255px 15px 225px 15px/15px 225px 15px 255px!important}%%SCOPE%% .wp-block-button__link{border-radius:225px 18px 200px 16px/18px 200px 20px 235px!important}',
 				],
 			],
 			'strict'       => [
@@ -110,7 +110,7 @@ final class DesignFeels {
 					'colours' => [ [ '#ffffff', '#0a0a0a' ], [ '#eeeeee', '#0a0a0a' ], [ '#0a0a0a', '#ffffff' ], [ '#d0021b', '#ffffff' ] ],
 					'files'   => [ 'archivo-700', 'archivo-400' ],
 					'weight'  => 700,
-					'css'     => '% > .wp-block-group{border-top:2px solid #0a0a0a;text-align:left}% :is(h1,h2,h3,p){text-align:left!important}% :is(h1,h2){letter-spacing:-0.025em}% img{border-radius:0!important}% .wp-block-button__link{border-radius:0!important;font-weight:700}',
+					'css'     => '%%SCOPE%% > .wp-block-group{border-top:2px solid #0a0a0a;text-align:left}%%SCOPE%% :is(h1,h2,h3,p){text-align:left!important}%%SCOPE%% :is(h1,h2){letter-spacing:-0.025em}%%SCOPE%% img{border-radius:0!important}%%SCOPE%% .wp-block-button__link{border-radius:0!important;font-weight:700}',
 				],
 			],
 			'solid'        => [
@@ -122,7 +122,7 @@ final class DesignFeels {
 					'colours' => [ [ '#0f0c0a', '#eadfce' ], [ '#362a21', '#f1e7d8' ], [ '#221b16', '#e6d9c6' ], [ '#513c2c', '#f8eede' ] ],
 					'files'   => [ 'dela-gothic-one-400', 'archivo-400' ],
 					'weight'  => 400,
-					'css'     => '% img{border-radius:0!important;filter:grayscale(1) brightness(0.72)}% .wp-block-button__link{border-radius:0!important}',
+					'css'     => '%%SCOPE%% img{border-radius:0!important;filter:grayscale(1) brightness(0.72)}%%SCOPE%% .wp-block-button__link{border-radius:0!important}',
 				],
 			],
 			'colourful'    => [
@@ -134,7 +134,7 @@ final class DesignFeels {
 					'colours' => [ [ '#ffc62e', '#321505' ], [ '#ff8db5', '#43061f' ], [ '#1c43b9', '#ffffff' ], [ '#c62f17', '#ffffff' ] ],
 					'files'   => [ 'bricolage-grotesque-700', 'bricolage-grotesque-400' ],
 					'weight'  => 700,
-					'css'     => '% img{border-radius:16px!important}% .wp-block-button__link{border-radius:16px!important;font-weight:700}',
+					'css'     => '%%SCOPE%% img{border-radius:16px!important}%%SCOPE%% .wp-block-button__link{border-radius:16px!important;font-weight:700}',
 				],
 			],
 		];
@@ -222,7 +222,7 @@ final class DesignFeels {
 	public static function sample_css( string $id, bool $own_colours, bool $own_fonts ): string {
 		$sample  = self::all()[ $id ]['sample'];
 		$content = 'body :is(.entry-content,.wp-block-post-content)';
-		$css     = str_replace( '%', $content, $sample['css'] );
+		$css     = str_replace( '%%SCOPE%%', $content, $sample['css'] );
 
 		if ( ! $own_colours ) {
 			[ $bg, $ink ] = $sample['colours'][0];

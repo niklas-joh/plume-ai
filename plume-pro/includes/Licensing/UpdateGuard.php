@@ -61,7 +61,7 @@ final class UpdateGuard {
 	 * @return mixed The same value, or a copy without the download and with a link to the licence.
 	 */
 	public static function explain_in_details( $result, $action = '', $args = null ) {
-		if ( 'plugin_information' !== $action || Freemius::SLUG !== ( $args->slug ?? '' ) || ! is_object( $result ) || empty( $result->download_link ) ) {
+		if ( 'plugin_information' !== $action || 'plume-pro' !== ( $args->slug ?? '' ) || ! is_object( $result ) || empty( $result->download_link ) ) {
 			return $result;
 		}
 		if ( ! version_compare( (string) ( $result->version ?? '' ), PLUME_PRO_VERSION, '>' ) ) {

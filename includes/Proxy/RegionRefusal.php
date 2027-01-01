@@ -92,7 +92,7 @@ final class RegionRefusal {
 	 * refused, and no other connected provider writes for Plume.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION No longer suggests connecting a provider in WordPress.
+	 * @since 2.8.0 No longer suggests connecting a provider in WordPress.
 	 * @return string Translatable, user-facing message.
 	 */
 	public static function message(): string {

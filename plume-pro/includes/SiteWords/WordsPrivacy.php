@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Exports and erases what a review and its records hold about a person, and takes them out when
  * their account goes. The site's own words stay as they are.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WordsPrivacy {
 
@@ -27,7 +27,7 @@ final class WordsPrivacy {
 	 * Hook the exporter, the eraser and account removal. Called while the plugin boots, because a
 	 * review holds personal data whatever Plume AI is doing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -39,7 +39,7 @@ final class WordsPrivacy {
 	/**
 	 * Add the exporter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $exporters Registered exporters.
 	 * @return array<string, mixed>
 	 */
@@ -56,7 +56,7 @@ final class WordsPrivacy {
 	/**
 	 * Add the eraser.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $erasers Registered erasers.
 	 * @return array<string, mixed>
 	 */
@@ -73,7 +73,7 @@ final class WordsPrivacy {
 	/**
 	 * Export the old and new details of what touches an email address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $email Email address.
 	 * @return array{data: array<int, array<string, mixed>>, done: bool}
 	 */
@@ -118,7 +118,7 @@ final class WordsPrivacy {
 	/**
 	 * Erase what touches an email address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $email Email address.
 	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}
 	 */
@@ -139,7 +139,7 @@ final class WordsPrivacy {
 	/**
 	 * Take a person out with their account.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int|string $user_id The person being deleted.
 	 * @return void
 	 */

@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * rows. It holds the section list exactly as the model sent it, which is checked again every time
  * it is built. A person's newest lists are indexed so that the oldest can be dropped.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageList {
 
@@ -30,14 +30,14 @@ final class PageList {
 	/**
 	 * Days a list is kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const DAYS = 7;
 
 	/**
 	 * Lists kept for one person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const KEPT = 30;
 
@@ -48,7 +48,7 @@ final class PageList {
 	/**
 	 * Hook the expiry event.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -58,7 +58,7 @@ final class PageList {
 	/**
 	 * Keep a new list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                              $user_id  Owner.
 	 * @param string                           $title    Page title.
 	 * @param array<int, mixed>                $sections Sections as the model sent them.
@@ -105,7 +105,7 @@ final class PageList {
 	 * The sections with the layouts an add-on chooses for them. The choice is kept with the
 	 * sections, so that the page is drawn the same way every time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, mixed> $sections Sections as written.
 	 * @param string            $title    Page title.
 	 * @return array<int, mixed>
@@ -116,7 +116,7 @@ final class PageList {
 		/**
 		 * Choose a layout for each section of a page, once, when the page has been written.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param array<int, mixed> $sections Sections as written, checked by Plume.
 		 * @param string            $title    Page title.
 		 */
@@ -139,7 +139,7 @@ final class PageList {
 	/**
 	 * A list, unless it has expired.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id List ID.
 	 * @return array<string, mixed>|null
 	 */
@@ -162,7 +162,7 @@ final class PageList {
 	/**
 	 * Change fields of a list that is still kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $id      List ID.
 	 * @param array<string, mixed> $changes Field => value.
 	 * @return void
@@ -181,7 +181,7 @@ final class PageList {
 	 * never undo what making the page has just recorded. Where the page is being made, or already
 	 * is, there is nothing to keep.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id      List ID.
 	 * @param int    $user_id The person who picked.
 	 * @param string $look    One of PageLooks::ids().
@@ -215,7 +215,7 @@ final class PageList {
 	 * Asking for a design takes minutes, in which the page may have been made. So this takes the
 	 * lock that making takes and reads again under it, as keep_look() does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $id     List ID.
 	 * @param array<string, mixed> $design The design.
 	 * @return bool|null Whether the page has been made by now, or null where the design was not kept.
@@ -250,7 +250,7 @@ final class PageList {
 	/**
 	 * Drop one list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id List ID.
 	 * @return void
 	 */
@@ -268,7 +268,7 @@ final class PageList {
 	/**
 	 * Drop the lists made in a chat that is being deleted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id         Owner of the chat.
 	 * @param int $conversation_id Chat.
 	 * @return void
@@ -285,7 +285,7 @@ final class PageList {
 	/**
 	 * Delete the option and its event, leaving the index to the caller.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id List ID.
 	 * @return void
 	 */
@@ -297,7 +297,7 @@ final class PageList {
 	/**
 	 * A person's list IDs, oldest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id Person.
 	 * @return array<string, int> ID => time kept.
 	 */

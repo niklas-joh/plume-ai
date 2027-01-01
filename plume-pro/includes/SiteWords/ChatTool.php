@@ -20,21 +20,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Looks through the site for the old detail and answers with a card that opens the review. It
  * changes nothing on the site, and returns counts rather than any of the site's words.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ChatTool {
 
 	/**
 	 * Name the model uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const TOOL = 'change_contact_detail';
 
 	/**
 	 * Offer the tool while the feature can be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -91,7 +91,7 @@ final class ChatTool {
 	/**
 	 * Run the tool.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $input `kind`, `old` and `new`.
 	 * @return array<string, mixed> A card for the chat, or `error`.
 	 */

@@ -20,28 +20,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * every row the same number of cells, no merged cells and words the marks can carry. A cell
  * that does not change keeps its bytes, and the head, foot and caption are never touched.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageTable {
 
 	/**
 	 * Most rows a table may have.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_ROWS = 30;
 
 	/**
 	 * The attributes of one tag, with any ">" inside a quoted value left alone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const ATTRIBUTES = '(?:\s(?:[^>"\']|"[^"]*"|\'[^\']*\')*)?';
 
 	/**
 	 * The words of every cell, row by row.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $html The table block's own HTML.
 	 * @return string[][]|null Null when the table cannot be rewritten safely.
 	 */
@@ -54,7 +54,7 @@ final class PageTable {
 	/**
 	 * The HTML with new rows, and the rows that differ.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $html The table block's own HTML.
 	 * @param mixed  $rows New rows, each a list of cell words in the marks.
 	 * @return array{html: string, before: string[][], after: string[][]}|\WP_Error `before` and `after` hold only the rows that differ.
@@ -124,7 +124,7 @@ final class PageTable {
 	/**
 	 * The body of a table, cell by cell.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $html The table block's own HTML.
 	 * @return array{at: int, length: int, gap: string, rows: array<int, array<string, mixed>>}|null
 	 */
@@ -193,7 +193,7 @@ final class PageTable {
 	/**
 	 * The words of one row.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $row One row from read().
 	 * @return string[]
 	 */
@@ -207,7 +207,7 @@ final class PageTable {
 	 * A row that is the same is kept as it is. A changed row is paired with one that starts
 	 * the same, such as the same day, and then with the next one left over.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[][] $old Old rows.
 	 * @param string[][] $rows New rows.
 	 * @return array<int, int|null> By the number of the new row; null for a new row with nothing to follow.
@@ -241,7 +241,7 @@ final class PageTable {
 	/**
 	 * The refusal for rows this table cannot take.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $rows    New rows.
 	 * @param int   $columns Cells in each row of the table.
 	 * @return \WP_Error|null
@@ -270,7 +270,7 @@ final class PageTable {
 	/**
 	 * The HTML of a cell's new words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $words     New words in the marks.
 	 * @param string $old_inner What the cell held, whose links keep their own tag.
 	 * @return string|\WP_Error
@@ -287,7 +287,7 @@ final class PageTable {
 	/**
 	 * A refusal of a change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $message Message for the person.
 	 * @return \WP_Error
 	 */

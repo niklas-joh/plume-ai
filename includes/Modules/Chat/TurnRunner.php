@@ -620,7 +620,7 @@ final class TurnRunner {
 	/**
 	 * What the person typed to start this turn.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{role: string, content: string}> $messages History, the new message last.
 	 * @return string
 	 */
@@ -636,7 +636,7 @@ final class TurnRunner {
 	/**
 	 * Show a call that was not run, so its announced row ends and the kept list matches tools_called.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param TurnObserver         $observer  Receives the step.
 	 * @param int                  $iteration Loop iteration.
 	 * @param string               $tool_name Tool.
@@ -655,7 +655,7 @@ final class TurnRunner {
 	/**
 	 * Whether a tool changes something.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $tool_name Tool.
 	 * @return bool
 	 */

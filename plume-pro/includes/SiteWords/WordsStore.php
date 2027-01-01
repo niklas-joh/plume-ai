@@ -23,56 +23,56 @@ if ( ! defined( 'ABSPATH' ) ) {
  * for the AI while others change them. Every change is made inside locked(). The lock is not
  * reentrant.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WordsStore {
 
 	/**
 	 * The option holding the open review. The `plume_pro_` prefix puts it in the uninstall sweep.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const REVIEW = 'plume_pro_site_words';
 
 	/**
 	 * The option holding the records, the newest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const RECORDS = 'plume_pro_site_words_records';
 
 	/**
 	 * Name of the lock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const LOCK = 'plume_pro_site_words_lock';
 
 	/**
 	 * Days a review is kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const REVIEW_DAYS = 30;
 
 	/**
 	 * Days a record is kept, and how many.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const RECORD_DAYS = 90;
 
 	/**
 	 * How many records are kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const RECORDS_KEPT = 5;
 
 	/**
 	 * Daily event that removes what is too old, while anything is kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PRUNE_HOOK = 'plume_pro_site_words_prune';
 
@@ -80,7 +80,7 @@ final class WordsStore {
 	 * Remove a review and records that are past their time, so that they do not stay in the
 	 * database until somebody next opens the screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function prune(): void {
@@ -113,7 +113,7 @@ final class WordsStore {
 	/**
 	 * The open review.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>|null Null when there is none, or it is too old.
 	 */
 	public static function review(): ?array {
@@ -126,7 +126,7 @@ final class WordsStore {
 	/**
 	 * Keep the review. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $review Review.
 	 * @return void
 	 */
@@ -138,7 +138,7 @@ final class WordsStore {
 	/**
 	 * Forget the review. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function delete_review(): void {
@@ -148,7 +148,7 @@ final class WordsStore {
 	/**
 	 * The records, the newest first, without the ones that are too old.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function records(): array {
@@ -162,7 +162,7 @@ final class WordsStore {
 	/**
 	 * The record of the last change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>|null
 	 */
 	public static function last_record(): ?array {
@@ -172,7 +172,7 @@ final class WordsStore {
 	/**
 	 * Keep a record, in place of the one with its ID or as the newest. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $record Record.
 	 * @return bool Whether it reads back as given. Nothing may be changed on the site otherwise.
 	 */
@@ -195,7 +195,7 @@ final class WordsStore {
 	/**
 	 * Keep these records in place of all of them. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $records Records.
 	 * @return void
 	 */
@@ -210,7 +210,7 @@ final class WordsStore {
 	/**
 	 * Do something while no other request can change the review or the records.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param callable $work What to do. Its result is returned.
 	 * @param bool     $wait Whether to wait for the lock, for work that must not be lost.
 	 * @return mixed What `$work` returned, or a WP_Error `plume_words_busy`.
@@ -227,7 +227,7 @@ final class WordsStore {
 	/**
 	 * The error for a review that is not there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error
 	 */
 	public static function none(): WP_Error {
@@ -237,7 +237,7 @@ final class WordsStore {
 	/**
 	 * The error for someone else's review.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error
 	 */
 	public static function someone_else(): WP_Error {
@@ -247,7 +247,7 @@ final class WordsStore {
 	/**
 	 * The error for a change made from an old view.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error
 	 */
 	public static function stale(): WP_Error {
@@ -257,7 +257,7 @@ final class WordsStore {
 	/**
 	 * The review a button was pressed on. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $version Version the person saw.
 	 * @return array<string, mixed>|WP_Error
 	 */

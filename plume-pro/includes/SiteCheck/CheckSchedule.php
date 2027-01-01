@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * starts, so a run that fails never stops the schedule. It acts as the administrator who switched it
  * on, checked again every time, and nobody takes it over without switching it on themselves.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class CheckSchedule {
 
@@ -40,7 +40,7 @@ final class CheckSchedule {
 	/**
 	 * Hook the month's action, the second look and the repair.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function register(): void {
 		\add_action( self::HOOK, [ self::class, 'fire' ] );
@@ -51,7 +51,7 @@ final class CheckSchedule {
 	/**
 	 * The switches as they stand. All off on a site where nobody has been shown a result yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array{monthly: bool, email: bool, user: int, day: int, minute: int, last: int, mailed: int}
 	 */
@@ -73,7 +73,7 @@ final class CheckSchedule {
 	/**
 	 * Change the switches, one change at a time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param callable $change Takes the switches and returns them changed.
 	 * @return array<string,mixed>|\WP_Error The switches as saved.
@@ -97,7 +97,7 @@ final class CheckSchedule {
 	 * that is more than a day away and long enough after the last run. A month without that day uses its
 	 * last one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param int      $day    Day of the month, 1 to 31.
 	 * @param int      $minute Minutes after 1 in the night, under 240.
@@ -123,7 +123,7 @@ final class CheckSchedule {
 	/**
 	 * Put exactly one action in place for the next run, while the switch is on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function arm(): void {
 		self::disarm();
@@ -136,7 +136,7 @@ final class CheckSchedule {
 	/**
 	 * Remove the waiting run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function disarm(): void {
 		if ( RunPresenter::queue_available() ) {
@@ -147,7 +147,7 @@ final class CheckSchedule {
 	/**
 	 * Put back an action that went missing, and remove any left behind after switching off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function heal(): void {
 		if ( ( ! \is_admin() && ! \wp_doing_cron() ) || false === \get_option( self::OPTION ) || ! RunPresenter::queue_available() ) {
@@ -174,7 +174,7 @@ final class CheckSchedule {
 	/**
 	 * The month's run: stop for good if it may not go on, else arm the next one and start the check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function fire(): void {
 		$switches = self::switches();
@@ -204,7 +204,7 @@ final class CheckSchedule {
 	/**
 	 * Whether the month's run may act as this person: an administrator who may use the check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param int $user_id The person.
 	 */
@@ -224,7 +224,7 @@ final class CheckSchedule {
 	/**
 	 * Switch the month off, with everything waiting for it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function turn_off(): void {
 		self::change( static fn( array $switches ): array => [ 'monthly' => false ] + $switches );
@@ -236,7 +236,7 @@ final class CheckSchedule {
 	 * What the current person switched. Whoever switches something on is who it then runs as and who
 	 * is emailed. Switching the email on switches the month on with it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param bool|null $monthly Every month, or null to leave it.
 	 * @param bool|null $email   Email me, or null to leave it.
@@ -279,7 +279,7 @@ final class CheckSchedule {
 	 * The first time an administrator is shown the result of a check they started, both switches go on,
 	 * in view. A choice already made is never touched.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed> $check As CheckStore::get() gives it.
 	 */
@@ -299,7 +299,7 @@ final class CheckSchedule {
 	 * The switches as an administrator sees them: on only while it can run, and Email me only to the
 	 * person the email goes to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array{monthly: bool, email: bool}
 	 */

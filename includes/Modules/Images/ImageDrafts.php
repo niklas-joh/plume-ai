@@ -109,7 +109,7 @@ final class ImageDrafts {
 	/**
 	 * Whether a draft could be stored now, for a picture that costs something to make.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function can_store(): bool {
@@ -205,7 +205,7 @@ final class ImageDrafts {
 	/**
 	 * Save a new picture to the media library.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                 $name      Sanitised filename with its extension.
 	 * @param callable(string): bool $write     Writes the picture to the temporary path it is given.
 	 * @param int                    $post_id   Post the attachment belongs to, 0 for none.

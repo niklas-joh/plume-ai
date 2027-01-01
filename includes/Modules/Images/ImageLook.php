@@ -67,7 +67,7 @@ final class ImageLook {
 	 * whose colour rule leaves no room for a palette of up to five colours. Every other preset
 	 * is offered the whole palette.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var array<string, string>
 	 */
 	private const PALETTE_SENTENCES = [

@@ -19,14 +19,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * It only answers when there is no doubt which words are meant: each `find` is seen exactly
  * once in the whole content and sits in one part whose words may be changed. All or nothing.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WordSwap {
 
 	/**
 	 * Characters matched as their plain form. One character for one, so that positions hold.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PLAIN = [
 		'‘'        => "'",
@@ -55,7 +55,7 @@ final class WordSwap {
 	 * shortcode or formatting can be added or cut, and nothing goes in that cannot be seen.
 	 * The result still has to pass the checks every change passes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Block content of a page or post.
 	 * @param array  $words   Pairs of `find` and `replace`, as a model sent them.
 	 * @param bool   $locked  Whether the post type locks its whole template.
@@ -131,7 +131,7 @@ final class WordSwap {
 	/**
 	 * One side of a pair, as plain words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed  $pair Pair as sent.
 	 * @param string $side `find` or `replace`.
 	 * @return string|null Null when it is not text that may be swapped.
@@ -155,7 +155,7 @@ final class WordSwap {
 	/**
 	 * Where text is found as whole words and whole numbers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $haystack Where to look.
 	 * @param string $needle   What to find.
 	 * @return int[] Positions, in characters.

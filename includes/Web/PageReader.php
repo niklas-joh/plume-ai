@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * One page is asked for once, under Plume's own name. A site that refuses is not asked another way,
  * and a redirect is followed only within the same site.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageReader {
 
@@ -38,7 +38,7 @@ final class PageReader {
 	/**
 	 * Read a page's words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url A full http or https address.
 	 * @return array{words: string, host: string}|\WP_Error The words and the host they came from.
@@ -96,7 +96,7 @@ final class PageReader {
 	/**
 	 * The host of an address, without "www.", in the form two writings of one site share.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url The address.
 	 * @return string '' for a host that is not asked.

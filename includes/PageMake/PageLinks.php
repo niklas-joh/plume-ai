@@ -20,14 +20,14 @@ use Plume\PageKit\SectionList;
  * Lists a page's links, and says which of the ones on this site lead nowhere. Only WordPress's own
  * lookups are used: nothing is requested over the network.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageLinks {
 
 	/**
 	 * Every link with its words and full address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Block markup.
 	 * @return array<int, array{words: string, url: string, found: bool|null}> `found` is null for an address that is
 	 *         not on this site.
@@ -49,7 +49,7 @@ final class PageLinks {
 	/**
 	 * The paths on this site that a page links to, relative to the home address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Block markup.
 	 * @return string[] Without leading or trailing slashes.
 	 */
@@ -69,7 +69,7 @@ final class PageLinks {
 	 * The address to keep a link under when its page is written again, or null when the link cannot be kept:
 	 * a place on the same page, a relative address, another scheme, or one the section kit cannot draw.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $href Address as written, entities decoded.
 	 * @return string|null An address of this site from its root, so that it survives a change to https.
 	 */
@@ -96,7 +96,7 @@ final class PageLinks {
 	/**
 	 * Sections with links to old addresses pointing at new ones.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int|string, mixed> $sections Sections, or anything inside them.
 	 * @param array<string, string>    $paths    Old address => new one.
 	 * @return array<int|string, mixed>
@@ -127,7 +127,7 @@ final class PageLinks {
 	/**
 	 * The anchors in some markup.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Markup.
 	 * @return array<int, array{href: string, words: string}>
 	 */
@@ -161,7 +161,7 @@ final class PageLinks {
 	/**
 	 * A link as a browser would follow it from a page of this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $href Address as written.
 	 * @return string
 	 */
@@ -181,7 +181,7 @@ final class PageLinks {
 	/**
 	 * The path of an address below the home address, or null when it is somewhere else.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $url Full address.
 	 * @return string|null
 	 */
@@ -203,7 +203,7 @@ final class PageLinks {
 	/**
 	 * Whether an address on this site leads to something a visitor can see.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $url Full address on this site.
 	 * @return bool
 	 */
@@ -250,7 +250,7 @@ final class PageLinks {
 	/**
 	 * Whether a post exists and visitors can see it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $id Post ID.
 	 * @return bool
 	 */
@@ -263,7 +263,7 @@ final class PageLinks {
 	/**
 	 * Whether two addresses on this site name the same place.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $a Full address.
 	 * @param string $b Full address.
 	 * @return bool

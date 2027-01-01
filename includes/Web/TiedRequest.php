@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is not public, and the request then connects to exactly the address that was checked. A redirect
  * is never followed here, so the caller passes each one through the same checks.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class TiedRequest {
 
@@ -45,7 +45,7 @@ final class TiedRequest {
 	/**
 	 * Accept answers that never reached the network, for tests only.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param bool $accept Whether to accept them.
 	 */
@@ -56,7 +56,7 @@ final class TiedRequest {
 	/**
 	 * Whether a request can be tied to a checked address here, which needs cURL and no proxy in between.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function can(): bool {
 		// The test WordPress itself makes before it uses cURL. Without it, another way of asking would be
@@ -70,7 +70,7 @@ final class TiedRequest {
 	/**
 	 * Check an address and, when it may be asked, ask it once.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url  A full http or https address.
 	 * @param array  $args Optional `method` (GET or HEAD), `ports`, `timeout` in seconds, `bytes` to

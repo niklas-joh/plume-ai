@@ -340,7 +340,7 @@ class RunStore {
 	/**
 	 * Whether a run of this skill is queued or working now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $skill Skill slug.
 	 * @return bool
 	 */

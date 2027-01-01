@@ -21,28 +21,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * deleted once the post is published. The meta is not registered for REST, because the block editor would
  * then send it back with its saves, so the Calendar reads a yes or no through a field of its own.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PlannedPosts {
 
 	/**
 	 * Post meta holding the `post_date` a draft was planned for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const META = '_plume_pro_planned';
 
 	/**
 	 * Read-only REST field on posts, in the edit context.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const FIELD = 'plume_planned';
 
 	/**
 	 * Hook the field and what happens on publishing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -54,7 +54,7 @@ final class PlannedPosts {
 	/**
 	 * Mark a draft as planned for the date it has now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id The draft.
 	 * @return void
 	 */
@@ -65,7 +65,7 @@ final class PlannedPosts {
 	/**
 	 * Add the field the Calendar reads.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_field(): void {
@@ -88,7 +88,7 @@ final class PlannedPosts {
 	 *
 	 * WordPress would otherwise publish it in the past.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string,mixed> $data    Post data about to be saved.
 	 * @param array<string,mixed> $postarr What was asked to be saved.
 	 * @return array<string,mixed>
@@ -109,7 +109,7 @@ final class PlannedPosts {
 	/**
 	 * Drop the planned date once the post is published.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string   $new_status Status now.
 	 * @param string   $old_status Status before.
 	 * @param \WP_Post $post       The post.
@@ -124,7 +124,7 @@ final class PlannedPosts {
 	/**
 	 * How many planned drafts dated today or later the current person may edit, for the menu and the home page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int
 	 */
 	public static function waiting_count(): int {
@@ -134,7 +134,7 @@ final class PlannedPosts {
 	/**
 	 * The month of the earliest of those drafts, where the Calendar opens.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string `Y-m`, or an empty string when none is waiting.
 	 */
 	public static function first_waiting_month(): string {

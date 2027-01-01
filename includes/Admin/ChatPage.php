@@ -77,9 +77,9 @@ class ChatPage {
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
-	 * @since NEXT_VERSION Localises `canWriteSeo` and `draftView`.
-	 * @since NEXT_VERSION Localises `canMakePage`, `samples` and `pageDesign`.
-	 * @since NEXT_VERSION Chat has no switch, so `chatEnabled` is gone.
+	 * @since 2.8.0 Localises `canWriteSeo` and `draftView`.
+	 * @since 2.8.0 Localises `canMakePage`, `samples` and `pageDesign`.
+	 * @since 2.8.0 Chat has no switch, so `chatEnabled` is gone.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -105,7 +105,7 @@ class ChatPage {
 	 * nothing that could ask the model catalogue is resolved, so no request leaves the
 	 * site before an administrator has chosen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>
 	 */
 	public static function chat_data(): array {
@@ -189,7 +189,7 @@ class ChatPage {
 	 * @since 2.6.0
 	 * @since 2.7.0 Adds the provider keys, and what became of a saved key.
 	 * @since 2.7.0 Adds `ownKeyNotice`, `ownKeyLines`, `newKeys` and `newKeysClosed`.
-	 * @since NEXT_VERSION Adds `drawsPictures`.
+	 * @since 2.8.0 Adds `drawsPictures`.
 	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, connectorsUrl: string, usesConnected: bool, drawsPictures: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
 	 */
 	public static function connection_data(): array {

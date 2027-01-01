@@ -23,21 +23,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Drawing them does not ask about the licence: a page already made with one has to be drawn
  * the same way, for example when its design is changed.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageLayouts {
 
 	/**
 	 * Capabilities the layouts need from Plume AI. Never a reason for Plume Pro not to start.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const REQUIRED_CAPABILITIES = [ 'pages.layouts' ];
 
 	/**
 	 * Register the hooks, when this Plume AI offers them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -51,7 +51,7 @@ final class PageLayouts {
 	/**
 	 * Choose layouts for a page that has been written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed  $sections The page's sections.
 	 * @param string $title    Page title.
 	 * @return mixed
@@ -60,7 +60,7 @@ final class PageLayouts {
 		/**
 		 * Turn the extra page layouts off for pages written from now on.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $enabled True by default.
 		 */
 		if ( ! apply_filters( 'plume_pro_page_layouts_enabled', true ) || ! PlanMyWeek::has_licence() ) {

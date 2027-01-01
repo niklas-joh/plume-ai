@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws a page in very large type on full blocks of colour, one idea at a time. It needs no pictures.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PosterLook extends AbstractLook {
 

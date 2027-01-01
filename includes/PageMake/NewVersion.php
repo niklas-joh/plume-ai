@@ -27,14 +27,14 @@ use Plume\Tools\ToolRegistry;
  * list of sections. Neither those words nor anything written from them goes back to the chat's
  * model. The page itself is left as it is.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class NewVersion {
 
 	/**
 	 * Most characters of the page's words taken in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_WORDS = 15000;
 
@@ -42,14 +42,14 @@ final class NewVersion {
 	 * Most bytes of words a page may have to be written again in one answer. Bytes, because a letter
 	 * in another alphabet costs more tokens and more bytes alike.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_BYTES = 9000;
 
 	/**
 	 * The same where an ordinary answer is all there is, and the most an ordinary answer is sure to hold.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const SHORT_BYTES = 4000;
 
@@ -61,14 +61,14 @@ final class NewVersion {
 	/**
 	 * Most tokens of the answer, as many as chat allows for a new page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_TOKENS = 8192;
 
 	/**
 	 * Write the sections of a new version.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id  Page to write it from.
 	 * @param string $request  What the person asked, as typed.
 	 * @return array{sections: array, to_check: mixed, from: string, synced: bool, shortcodes: bool, credits: int, from_site: string}|array{error: string, credits: int}
@@ -134,7 +134,7 @@ final class NewVersion {
 	/**
 	 * Ask for the sections of a page that is written from another page's words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                        $instructions Instructions, which say that <page_data> is never one.
 	 * @param array<string, mixed>          $data         What the AI is told of the other page.
 	 * @param string                        $request      What the person asked, as typed.
@@ -164,7 +164,7 @@ final class NewVersion {
 	/**
 	 * Whether a new version of this page can be written in one answer and would keep what is on it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return bool
 	 */
@@ -182,7 +182,7 @@ final class NewVersion {
 	/**
 	 * The page's words, with its headings, lists, links and picture numbers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Saved content.
 	 * @return string
 	 */
@@ -197,7 +197,7 @@ final class NewVersion {
 	 * add, and nothing only some visitors see, is sent. What stands inside shortcodes is left out, and
 	 * a contact form is written as `[form 14]`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Saved content.
 	 * @param bool   $naming  Give links by name, as `[words](/plume-page-k1/)`, so that the AI never
 	 *                        holds an address it could change. A link that cannot be kept stays as words.
@@ -247,7 +247,7 @@ final class NewVersion {
 	/**
 	 * The page's words as a reader meets them: no link addresses, pictures or forms.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Saved content.
 	 * @return string One line for each block, list item, row or break, and one wherever a shortcode stood.
 	 */
@@ -261,7 +261,7 @@ final class NewVersion {
 	 * The page's words for an add-on to read: link addresses are left out, except email addresses and
 	 * phone numbers, which are details of the page. Pictures and forms are named as in words().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Saved content.
 	 * @return string
 	 */
@@ -275,7 +275,7 @@ final class NewVersion {
 	/**
 	 * Whether a page is too long to be written again in one answer, at its own address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $words   From read() with links by name, so that a long address does not count.
 	 * @param string $content Saved content.
 	 * @return bool
@@ -287,7 +287,7 @@ final class NewVersion {
 	/**
 	 * The most bytes of words one answer can write again here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int
 	 */
 	public static function most_bytes(): int {
@@ -298,7 +298,7 @@ final class NewVersion {
 	/**
 	 * Whether saved content is too large to be read at all.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Saved content.
 	 * @return bool
 	 */
@@ -388,7 +388,7 @@ final class NewVersion {
 	/**
 	 * The links of the page that a written answer does not have.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int|string, mixed> $sections Sections as written, links still by name.
 	 * @param array<string, string>    $labels   From read(): name => words.
 	 * @return array<string, string> Name => words.
@@ -406,7 +406,7 @@ final class NewVersion {
 	/**
 	 * The fixed instructions.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	private static function instructions(): string {
@@ -429,7 +429,7 @@ final class NewVersion {
 	/**
 	 * A refusal, with what it cost.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $message Why.
 	 * @param int    $credits Credits used.
 	 * @return array{error: string, credits: int}

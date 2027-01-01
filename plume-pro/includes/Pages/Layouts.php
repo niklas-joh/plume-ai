@@ -26,14 +26,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * gets a new name, and no name is removed. A layout answers '' when the section holds
  * something it would not show, and Plume AI then draws its own.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Layouts {
 
 	/**
 	 * Each layout's name and the method that draws it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ALL = [
 		'hero-picture-over'     => 'hero_picture_over',
@@ -75,7 +75,7 @@ final class Layouts {
 	/**
 	 * Draw a section in one of these layouts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed         $inner   What has been drawn so far.
 	 * @param string        $variant Name of the layout.
 	 * @param SectionCanvas $canvas  The section's parts.

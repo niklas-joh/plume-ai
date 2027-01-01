@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The guided set-up of a new site: a page without a menu entry, reached from the card on the chat
  * home and from Plume Pro's row on the Plugins screen. What it shows comes from the set-up's routes.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SiteSetupPage {
 
 	/**
 	 * Page slug, under the Plume menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const SLUG = 'plume-site-setup';
 
@@ -42,7 +42,7 @@ final class SiteSetupPage {
 	/**
 	 * Hook the page, its assets and the link on the Plugins screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -54,7 +54,7 @@ final class SiteSetupPage {
 	/**
 	 * Address of the screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function url(): string {
@@ -64,7 +64,7 @@ final class SiteSetupPage {
 	/**
 	 * Add the page. Menu::hide_unlisted() takes its entry out of the visible menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function add_menu(): void {
@@ -75,7 +75,7 @@ final class SiteSetupPage {
 	/**
 	 * Load the script and style of the screen, and the design window with them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $hook Hook suffix of the screen being loaded.
 	 * @return void
 	 */
@@ -96,7 +96,7 @@ final class SiteSetupPage {
 	/**
 	 * The addresses the screen links to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{chatUrl: string, footerUrl: string}
 	 */
 	public static function data(): array {
@@ -111,7 +111,7 @@ final class SiteSetupPage {
 	/**
 	 * Output the mount point.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function render(): void {
@@ -128,7 +128,7 @@ final class SiteSetupPage {
 	 * A way back to the screen from the Plugins screen, while there is something to finish or to
 	 * put back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int|string, string> $links Links of a plugin's row.
 	 * @param string                    $file  Which plugin.
 	 * @return array<int|string, string>

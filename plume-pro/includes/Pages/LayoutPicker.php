@@ -19,14 +19,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The sections are as written, checked by Plume AI but not tidied, so every field may be missing.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class LayoutPicker {
 
 	/**
 	 * Choose the layouts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed  $sections The page's sections.
 	 * @param string $title    Page title.
 	 * @return mixed The sections, some with `variant` set.
@@ -67,7 +67,7 @@ final class LayoutPicker {
 	/**
 	 * The layouts a section suits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $section A section.
 	 * @return string[] Names from Layouts::ALL.
 	 */

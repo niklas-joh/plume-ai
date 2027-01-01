@@ -34,7 +34,7 @@ final class PostSaver {
 	 * Build the saver.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Also takes the splitter that finds the parts of a post.
+	 * @since 2.8.0 Also takes the splitter that finds the parts of a post.
 	 * @param ContentNormaliser $normaliser Converts the model's Markdown to block markup.
 	 * @param PostBlocks        $blocks     Splits post content into its top-level parts.
 	 */
@@ -51,7 +51,7 @@ final class PostSaver {
 	 * without passing through content(), which runs wp_kses_post() on the converted HTML.
 	 * Also the REST sanitiser for the draft text a review card sends back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $value Draft text from the model or from a request.
 	 * @return string|\WP_Error The text unchanged, or an error for anything that is not UTF-8 text.
 	 */
@@ -70,7 +70,7 @@ final class PostSaver {
 	 * security boundary, as ContentNormaliser's contract says.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Drops a custom HTML block that the sanitiser left empty.
+	 * @since 2.8.0 Drops a custom HTML block that the sanitiser left empty.
 	 * @param string $model_output Markdown, HTML or block markup written by the model.
 	 * @return string Sanitised content, ready for post_content.
 	 */
@@ -88,7 +88,7 @@ final class PostSaver {
 	 * the new text, and is not normalised or filtered: filtering would strip iframes and
 	 * styles from blocks the edit never touched. Every other part is treated as content().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $new_content The new body: Markdown, HTML or block markup.
 	 * @param string $current     The content stored for this post now.
 	 * @return string Content ready for post_content, not yet slashed.
@@ -151,7 +151,7 @@ final class PostSaver {
 	 *
 	 * Two parts meet when the block between them is removed or moved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                $text   Trimmed loose text from the new body.
 	 * @param array<string, string> $stored Stored loose parts, keyed by their trimmed text.
 	 * @return string[]|null The stored bytes in the order they appear, or null when any of the text is new.

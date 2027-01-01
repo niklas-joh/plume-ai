@@ -19,21 +19,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * leaves one out without saying so is sent back. What the person is shown is then one change
  * of the saved page, applied as any other.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WaitingChange {
 
 	/**
 	 * The tool argument naming the waiting entries the person asked to drop.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const TAKE_BACK = 'take_back';
 
 	/**
 	 * The instruction, added only while a change waits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string One line.
 	 */
 	public static function rule(): string {
@@ -43,7 +43,7 @@ final class WaitingChange {
 	/**
 	 * The `take_back` property of the tool.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>
 	 */
 	public static function schema(): array {
@@ -57,7 +57,7 @@ final class WaitingChange {
 	/**
 	 * The reply when a waiting change was dropped without a new one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function dropped_message(): string {
@@ -68,7 +68,7 @@ final class WaitingChange {
 	 * Note on a failure that it was worked out beside a waiting change, where the two may
 	 * be more than one go takes, so that asking again would fail the same way.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Error $error Why it could not be prepared.
 	 */
 	public static function mark( \WP_Error $error ): void {
@@ -80,7 +80,7 @@ final class WaitingChange {
 	/**
 	 * What to add to the reply for a failure that was noted so.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Error $error Why it could not be prepared.
 	 * @return string Empty when a waiting change had nothing to do with it.
 	 */
@@ -93,7 +93,7 @@ final class WaitingChange {
 	/**
 	 * The waiting entries as the model is shown them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $entries Waiting entries.
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -115,7 +115,7 @@ final class WaitingChange {
 	 * A target names what an entry changes, not the words it changes it to. What is added has
 	 * nothing there to name, so its target is all it holds (see of_addition()).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $waiting    Target of each waiting entry, in the order numbered() gave them.
 	 * @param string[] $given      Target of each new entry.
 	 * @param mixed    $taken_back The model's `take_back`.
@@ -153,7 +153,7 @@ final class WaitingChange {
 	/**
 	 * The target of something added: all it holds, wherever it is put.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $entry The entry.
 	 * @return string
 	 */

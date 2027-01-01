@@ -25,28 +25,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * a look (its character, see DesignFeels) or as it likes. The words stay as they are, the AI never writes block code, and only what DesignCss allows is
  * kept. The design is stored with the kept list, so that the card and the page are drawn from it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageDesigner {
 
 	/**
 	 * The look ID of a page's own design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const LOOK = 'ai';
 
 	/**
 	 * The name of designing a page as an ability.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ABILITY = 'design_kept_page';
 
 	/**
 	 * The style that leaves the direction to the AI.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const SURPRISE = 'surprise';
 
@@ -70,7 +70,7 @@ final class PageDesigner {
 	 * Whether this person can have a page designed. The styling lives in each block's own CSS,
 	 * which WordPress has from 7.0 and keeps only for people who may edit CSS.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id The person.
 	 * @return bool
 	 */
@@ -78,7 +78,7 @@ final class PageDesigner {
 		/**
 		 * Switches "Design it for me" off. The ready-made designs stay.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $enabled Whether it is offered.
 		 */
 		return PageLooks::enabled() && (bool) \apply_filters( 'plume_page_design_enabled', true )
@@ -89,7 +89,7 @@ final class PageDesigner {
 	 * Whether a page in this design goes without the theme's header and footer. Without them the
 	 * first section's title is the page's heading, so it needs one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>|null $made     The page's own design, from of().
 	 * @param array<int, mixed>         $sections The sections to be drawn.
 	 * @return bool
@@ -102,7 +102,7 @@ final class PageDesigner {
 	 * Whether a designed page should go without the theme's header and footer, checking the user's
 	 * capability and registering the template when needed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>|null $made     The page's own design, from of().
 	 * @param array<int, mixed>         $sections The sections to be drawn.
 	 * @param int                       $user_id  The person making or redrawing the page.
@@ -115,7 +115,7 @@ final class PageDesigner {
 	/**
 	 * The title of a page's first section, or ''.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, mixed> $sections Sections as kept.
 	 * @return string
 	 */
@@ -128,7 +128,7 @@ final class PageDesigner {
 	/**
 	 * A kept page's own design, when that is what is asked to draw it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $lookup The kept list.
 	 * @param string|null          $look   What was picked, or null for what the list keeps.
 	 * @return array<string, mixed>|null
@@ -142,7 +142,7 @@ final class PageDesigner {
 	/**
 	 * What a button naming a page's own design shows.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $made The design.
 	 * @return array{name: string, swatch: string}
 	 */
@@ -157,7 +157,7 @@ final class PageDesigner {
 	 * The styles a page can be designed in, which are its layouts. Each says where things go, and
 	 * then how it draws them when no look of its own was picked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, array{0: string, 1: string}> Style => layout and own look.
 	 */
 	private static function directions(): array {
@@ -200,7 +200,7 @@ final class PageDesigner {
 	/**
 	 * The styles that can be asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	public static function styles(): array {
@@ -210,7 +210,7 @@ final class PageDesigner {
 	/**
 	 * A picture of each style's kind of design, to show before one is asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, string> Style => address. Surprise me has none.
 	 */
 	public static function examples(): array {
@@ -225,7 +225,7 @@ final class PageDesigner {
 	/**
 	 * The ability's way in to run().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $args    `page`, `style`, `feel`, `keep_colours` and `keep_fonts`.
 	 * @param int                  $user_id The person it runs as.
 	 * @return array<string, mixed>
@@ -255,7 +255,7 @@ final class PageDesigner {
 	/**
 	 * Design a kept page. One already saved as a draft is drawn again, if nobody has worked on it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id          List ID.
 	 * @param int    $user_id     The person who asked.
 	 * @param string $style       One of styles().
@@ -291,7 +291,7 @@ final class PageDesigner {
 	/**
 	 * Design a kept page, and keep the design with it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id          List ID.
 	 * @param int    $user_id     The person who asked.
 	 * @param string $style       One of styles().

@@ -25,14 +25,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Capability: 'pages.layouts'.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 interface SectionCanvas {
 
 	/**
 	 * How many items the section has.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int
 	 */
 	public function item_count(): int;
@@ -40,7 +40,7 @@ interface SectionCanvas {
 	/**
 	 * How many points the section has.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int
 	 */
 	public function point_count(): int;
@@ -48,7 +48,7 @@ interface SectionCanvas {
 	/**
 	 * Whether the section has a field.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field 'title', 'detail', 'text', 'points', 'buttons' or 'picture'.
 	 * @return bool
 	 */
@@ -57,7 +57,7 @@ interface SectionCanvas {
 	/**
 	 * Whether an item has a field.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $index Item, from 0.
 	 * @param string $field As for has().
 	 * @return bool
@@ -67,7 +67,7 @@ interface SectionCanvas {
 	/**
 	 * The first item that is marked to stand out.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int|null
 	 */
 	public function featured(): ?int;
@@ -75,7 +75,7 @@ interface SectionCanvas {
 	/**
 	 * The short line above an opening's title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $align 'center', or '' for none.
 	 * @return string
 	 */
@@ -84,7 +84,7 @@ interface SectionCanvas {
 	/**
 	 * The section's title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $align 'center', or '' for none.
 	 * @return string
 	 */
@@ -93,7 +93,7 @@ interface SectionCanvas {
 	/**
 	 * The section's words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $align 'center', or '' for none.
 	 * @return string
 	 */
@@ -102,7 +102,7 @@ interface SectionCanvas {
 	/**
 	 * The points as a list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public function points(): string;
@@ -110,7 +110,7 @@ interface SectionCanvas {
 	/**
 	 * One point as a paragraph.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $index Point, from 0.
 	 * @return string
 	 */
@@ -119,7 +119,7 @@ interface SectionCanvas {
 	/**
 	 * The section's buttons.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $align 'center', or '' for none.
 	 * @return string
 	 */
@@ -128,7 +128,7 @@ interface SectionCanvas {
 	/**
 	 * The section's picture, as wide as its place.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $ratio Shape, such as '16/9' or '1'.
 	 * @param string $room  'above' or 'below' to keep room between the picture and what is stacked
 	 *                      there, which some themes would otherwise leave touching. '' for none.
@@ -139,7 +139,7 @@ interface SectionCanvas {
 	/**
 	 * An item's picture, as wide as its place.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $index Item, from 0.
 	 * @param string $ratio Shape.
 	 * @return string
@@ -149,7 +149,7 @@ interface SectionCanvas {
 	/**
 	 * An item's title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $index Item, from 0.
 	 * @param string $align 'center', or '' for none.
 	 * @return string
@@ -159,7 +159,7 @@ interface SectionCanvas {
 	/**
 	 * An item's words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $index Item, from 0.
 	 * @param string $align 'center', or '' for none.
 	 * @return string
@@ -169,7 +169,7 @@ interface SectionCanvas {
 	/**
 	 * A plan's price.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $index Item, from 0.
 	 * @param string $align 'center', or '' for none.
 	 * @return string
@@ -179,7 +179,7 @@ interface SectionCanvas {
 	/**
 	 * An item's points as a list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $index Item, from 0.
 	 * @return string
 	 */
@@ -188,7 +188,7 @@ interface SectionCanvas {
 	/**
 	 * An item's buttons.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $index Item, from 0.
 	 * @param string $align 'center', or '' for none.
 	 * @return string
@@ -198,7 +198,7 @@ interface SectionCanvas {
 	/**
 	 * A quotation with who said it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $index Item, from 0.
 	 * @param string $align 'center', or '' for none.
 	 * @param bool   $large Whether it is set large on the section itself, not on a card.
@@ -209,7 +209,7 @@ interface SectionCanvas {
 	/**
 	 * Blocks one after another.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $blocks Block markup.
 	 * @return string
 	 */
@@ -218,7 +218,7 @@ interface SectionCanvas {
 	/**
 	 * Columns side by side, one under another on a phone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $cells  Blocks of each column.
 	 * @param int[]    $widths Width of each in percent, or none for equal ones.
 	 * @param string   $valign 'top', 'center' or 'bottom'.
@@ -229,7 +229,7 @@ interface SectionCanvas {
 	/**
 	 * Words with a picture beside them, on the side the section asks for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $picture The picture.
 	 * @param string $words   The words.
 	 * @param int    $share   Width of the picture, in percent.
@@ -240,7 +240,7 @@ interface SectionCanvas {
 	/**
 	 * One card. Parts drawn inside `$draw` take the card's colours.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param callable $draw     Given no arguments, returns the card's blocks.
 	 * @param bool     $featured Whether it stands out.
 	 * @return string
@@ -250,7 +250,7 @@ interface SectionCanvas {
 	/**
 	 * Cards in rows, those in a row of one height.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param callable[] $draws    One for each card, as for card().
 	 * @param int        $across   Cards in a row.
 	 * @param int[]      $featured Which of `$draws` stand out, from 0.
@@ -261,7 +261,7 @@ interface SectionCanvas {
 	/**
 	 * Draw the section in a narrow column.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public function narrow(): void;

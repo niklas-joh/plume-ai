@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Only news is told. A new dead link is asked once more a day later, so a site that was down for an
  * evening is never reported; then the chat home gets a card and one email is sent.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class CheckNews {
 
@@ -47,7 +47,7 @@ final class CheckNews {
 	/**
 	 * Keep what the run that just finished found and the check before it did not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed>|null $before The result of the check before.
 	 */
@@ -105,7 +105,7 @@ final class CheckNews {
 	/**
 	 * Remove any waiting second look.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function cancel(): void {
 		if ( RunPresenter::queue_available() && \as_has_scheduled_action( self::HOOK ) ) {
@@ -116,7 +116,7 @@ final class CheckNews {
 	/**
 	 * Put back a second look that went missing, for news less than a week old.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function heal(): void {
 		if ( \as_has_scheduled_action( self::HOOK ) ) {
@@ -131,7 +131,7 @@ final class CheckNews {
 	/**
 	 * Forget news not yet told, so nothing tells it later.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function drop_unconfirmed(): void {
 		self::cancel();
@@ -149,7 +149,7 @@ final class CheckNews {
 	/**
 	 * The second look: ask the new dead addresses again, then tell what is still so.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function confirm(): void {
 		$check = CheckStore::get();
@@ -205,7 +205,7 @@ final class CheckNews {
 	/**
 	 * The findings among the news that the current person still has to decide about.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array{rows: array<int,array<string,mixed>>, pages: array<int,array<string,mixed>>}
 	 */
@@ -229,7 +229,7 @@ final class CheckNews {
 	/**
 	 * The card for the chat home, while some of the news is still open.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array{title: string, text: string, url: string}|null
 	 */

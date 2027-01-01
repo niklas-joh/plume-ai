@@ -184,10 +184,10 @@ class ChatRestController {
 	 * @since 2.6.0 With `starter` set to `write_post` the message is drafted into a post that
 	 *                     waits for review (see StarterRunner); 422 `post_type_not_allowed` when the person
 	 *                     or the site does not allow it, before anything is stored or spent.
-	 * @since NEXT_VERSION With a `request_id` this conversation already holds, returns 409
+	 * @since 2.8.0 With a `request_id` this conversation already holds, returns 409
 	 *                     `message_already_received` and runs nothing, so a send repeated after
 	 *                     a dropped connection is not run or charged twice.
-	 * @since NEXT_VERSION A new post draft, or a change to a saved post, waiting for review is sent
+	 * @since 2.8.0 A new post draft, or a change to a saved post, waiting for review is sent
 	 *                     to the AI with the message (see WaitingDraft), unless `has_own_draft` says
 	 *                     the message holds it. Without `has_own_draft`, a note of the page
 	 *                     changes not yet applied goes with it.
@@ -245,7 +245,7 @@ class ChatRestController {
 	/**
 	 * The id the browser sent a stored message with, or '' for a message without one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $message Message row.
 	 * @return string
 	 */
@@ -418,7 +418,7 @@ class ChatRestController {
 	/**
 	 * Whether a change to this post is made in the post itself (see PageChangeRequest::takes()).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $post_id  Post open in the editor.
 	 * @param bool $selected Whether one part of it is picked.
 	 * @return bool

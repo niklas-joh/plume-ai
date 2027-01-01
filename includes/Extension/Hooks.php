@@ -96,7 +96,7 @@ final class Hooks {
 	 * `variant`, a name of lower case letters, numbers and hyphens, on a section and returns
 	 * the list in the same order. Nothing else it changes is kept. Capability: 'pages.layouts'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PAGE_LAYOUT_CHOICE = 'plume_page_section_layouts';
 
@@ -110,7 +110,7 @@ final class Hooks {
 	 * prices and quotes, and Magazine and Mosaic also for any whose name starts with `v2-`.
 	 * Capability: 'pages.layouts'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PAGE_LAYOUT = 'plume_page_section';
 }

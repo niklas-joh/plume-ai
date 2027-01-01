@@ -17,14 +17,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Guessing a new address from similar words sends people to the wrong page, so only four mistakes are
  * put right by themselves, and only when the new address answers at that moment.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Certain {
 
 	/**
 	 * The new address for a dead one, or '' when there is no certain one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string            $url   The dead address.
 	 * @param array<int,string> $paths Page addresses remembered from the last check, by post id.
@@ -42,7 +42,7 @@ final class Certain {
 	/**
 	 * What the address may have meant.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string            $url   The dead address.
 	 * @param array<int,string> $paths Page addresses remembered from the last check, by post id.
@@ -87,7 +87,7 @@ final class Certain {
 	/**
 	 * The post in the bin that an address used to show, or 0.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url A dead address on this site.
 	 */

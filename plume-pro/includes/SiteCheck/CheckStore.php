@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * What the last check found, what somebody chose to leave, the changes made from it, and the working
  * list while one runs. None of it is loaded with every request.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class CheckStore {
 
@@ -47,7 +47,7 @@ final class CheckStore {
 	/**
 	 * The check as it stands.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array{run: int, token: string, started: int, user: int, progress: array<string,mixed>, result: array<string,mixed>|null, left: array<string,true>, paths: array<int,string>, monthly: bool, news: array<string,mixed>|null}
 	 */
@@ -82,7 +82,7 @@ final class CheckStore {
 	/**
 	 * Change the check, one change at a time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param callable $change Takes the check and returns it changed, or a WP_Error to leave it.
 	 * @return array<string,mixed>|\WP_Error The check as saved.
@@ -106,7 +106,7 @@ final class CheckStore {
 	/**
 	 * Keep the check as given. For use inside update() only.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed> $check The check.
 	 */
@@ -117,7 +117,7 @@ final class CheckStore {
 	/**
 	 * The working list of the check that is running.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array<string,mixed>|null
 	 */
@@ -131,7 +131,7 @@ final class CheckStore {
 	/**
 	 * Keep the working list, or drop it with null.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed>|null $work The list.
 	 * @return bool Whether it is kept as given.
@@ -149,7 +149,7 @@ final class CheckStore {
 	/**
 	 * The changes made, oldest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array<int,array<string,mixed>>
 	 */
@@ -162,7 +162,7 @@ final class CheckStore {
 	/**
 	 * Keep one record of changes. Changes calls this before it writes anything, so it can be put back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed> $record The record.
 	 * @return bool Whether it is kept as given.
@@ -191,7 +191,7 @@ final class CheckStore {
 	/**
 	 * Replace all the records, for the privacy eraser.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<int,array<string,mixed>> $records The records.
 	 */
@@ -202,7 +202,7 @@ final class CheckStore {
 	/**
 	 * Remember that these findings were left as they are.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $key The finding's key.
 	 * @return array<string,mixed>|\WP_Error
@@ -221,7 +221,7 @@ final class CheckStore {
 	/**
 	 * The error for a change made while another is being saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function busy(): \WP_Error {
 		return new \WP_Error( 'busy', \__( 'The site check is being saved. Try again.', 'plume-pro' ), [ 'status' => 409 ] );

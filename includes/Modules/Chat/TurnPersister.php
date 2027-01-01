@@ -31,21 +31,21 @@ final class TurnPersister {
 	/**
 	 * Key in a message's meta, and in the reply, for a turn that did not complete.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const UNFINISHED_KEY = 'unfinished';
 
 	/**
 	 * Meta key of a stored reply whose chat has read someone else's writing by then.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const READ_OTHERS_KEY = 'read_others';
 
 	/**
 	 * Whether any stored message of a chat carries READ_OTHERS_KEY.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $history Stored messages.
 	 * @return bool
 	 */
@@ -63,7 +63,7 @@ final class TurnPersister {
 	/**
 	 * Whether a stored reply was marked as stopped short.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $meta Raw column value (JSON string or null).
 	 * @return bool
 	 */
@@ -174,7 +174,7 @@ final class TurnPersister {
 	/**
 	 * Record which plan a chat is waiting on, and which reply carried it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $user_id    WordPress user ID who owns the chat.
 	 * @param int   $conv_id    Conversation record ID.
 	 * @param int   $message_id The reply that proposed the plan.

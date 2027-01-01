@@ -29,14 +29,14 @@ use Plume\Tools\ToolRegistry;
  *
  * Off brings back the chat beside the page. Earlier versions of pages already changed stay.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageEditing {
 
 	/**
 	 * Whether a page may be changed by asking.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function is_on(): bool {
@@ -45,7 +45,7 @@ final class PageEditing {
 		 *
 		 * On by default. Return false to leave the block editor and chat as they were before.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $on Whether page editing is on. Default true.
 		 */
 		return (bool) \apply_filters( 'plume_page_editing_enabled', true );
@@ -54,7 +54,7 @@ final class PageEditing {
 	/**
 	 * Whether the current user may change this page by asking.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return bool
 	 */
@@ -69,7 +69,7 @@ final class PageEditing {
 	/**
 	 * Whether the AI service in use can be asked for a change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function can_ask(): bool {
@@ -88,7 +88,7 @@ final class PageEditing {
 	/**
 	 * What the block editor needs to offer changing this page by asking, or null where it should not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page open in the editor, or 0.
 	 * @return array{postId: int, chatUrl: string}|null
 	 */
@@ -106,7 +106,7 @@ final class PageEditing {
 	/**
 	 * What chat cannot do to a page, and where a whole redesign goes. Said to the model.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post    Page.
 	 * @param int      $user_id User asking.
 	 * @return string Sentences, each with a space before it.
@@ -141,7 +141,7 @@ final class PageEditing {
 	/**
 	 * Register the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {

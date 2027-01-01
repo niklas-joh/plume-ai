@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reads one field as it is stored and says where the old detail stands in it, what the new words
  * would be, and which places the person has to change. It reads nothing from the site itself.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Reader {
 
@@ -48,7 +48,7 @@ final class Reader {
 	/**
 	 * A reader for one change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param Matcher $matcher What to look for.
 	 */
 	public function __construct( private Matcher $matcher ) {}
@@ -56,7 +56,7 @@ final class Reader {
 	/**
 	 * Places in words that are only listed, one for the first of them that holds the detail.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $texts Words.
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -87,7 +87,7 @@ final class Reader {
 	/**
 	 * Places in one stored field.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field Name of the field.
 	 * @param string $raw   As stored.
 	 * @param string $form  `html` for block content, `line` for a title or excerpt, `option` for a setting
@@ -528,7 +528,7 @@ final class Reader {
 	/**
 	 * Every string anywhere inside a value.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $value Value.
 	 * @return string[]
 	 */

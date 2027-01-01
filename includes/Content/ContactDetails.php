@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Compares the words a visitor reads before and after a change. It looks nowhere else on the site.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ContactDetails {
 
@@ -33,7 +33,7 @@ final class ContactDetails {
 	 * Whether a detail that was there is gone and another of its kind is new. Writing the same
 	 * one differently, adding one or taking one away is not a swap.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $before Words or markup before the change.
 	 * @param string $after  The same after it.
 	 * @return bool

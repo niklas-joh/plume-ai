@@ -20,14 +20,14 @@ use Plume\Content\SeoPlugins;
  *
  * Only Plume's own meta keys are read, so nothing left behind by a removed plugin appears.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SeoTags {
 
 	/**
 	 * Register the front end hooks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -39,7 +39,7 @@ final class SeoTags {
 	/**
 	 * The saved SEO title, in place of the one WordPress would build.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $title Title set by an earlier filter, empty when none.
 	 * @return string
 	 */
@@ -55,7 +55,7 @@ final class SeoTags {
 	/**
 	 * Print the meta description tag.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function print_description(): void {
@@ -68,7 +68,7 @@ final class SeoTags {
 	/**
 	 * The saved value for the page being viewed, or an empty string when Plume must not print it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field 'meta_title' or 'og_description'.
 	 * @return string
 	 */
@@ -88,7 +88,7 @@ final class SeoTags {
 		 *
 		 * Return false to stop it, for example when a theme prints its own.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $print   Default true.
 		 * @param int  $post_id Post being viewed.
 		 */

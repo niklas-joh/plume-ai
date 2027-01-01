@@ -25,35 +25,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `version` goes up only when the person changes something. Claims and stored pages leave it alone,
  * so that a page arriving never blocks the person's own buttons.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SetupStore {
 
 	/**
 	 * The option holding the set-up. The `plume_pro_` prefix puts it in the uninstall sweep.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const OPTION = 'plume_pro_site_setup';
 
 	/**
 	 * The option holding the put back record.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const UNDO = 'plume_pro_site_setup_undo';
 
 	/**
 	 * Name of the lock. WordPress adds `.lock` to the option it makes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const LOCK = 'plume_pro_site_setup_lock';
 
 	/**
 	 * Seconds after which a lock left by a request that died is taken over.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const RELEASE = OptionLock::RELEASE;
 
@@ -61,7 +61,7 @@ final class SetupStore {
 	 * Seconds after which a claim on a request to the AI counts as left behind. Longer than the
 	 * three calls of two minutes that one request can make.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CLAIM_LIFE = 600;
 
@@ -72,7 +72,7 @@ final class SetupStore {
 	 * `mode` is `new` or `replace`. A `replace` page never gets a draft: `post_id` stays 0 and
 	 * `from` is the page it writes again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PAGE_EXISTING = [
 		'mode'       => 'new',
@@ -104,7 +104,7 @@ final class SetupStore {
 	/**
 	 * The set-up as it is now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>|null Null when there is none.
 	 */
 	public static function read(): ?array {
@@ -124,7 +124,7 @@ final class SetupStore {
 	/**
 	 * The set-up, for a change the signed-in person asked for. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $version Version of the set-up the person saw.
 	 * @return array<string, mixed>|WP_Error `plume_setup_none`, `plume_setup_other` or `plume_setup_stale`.
 	 */
@@ -143,7 +143,7 @@ final class SetupStore {
 	/**
 	 * The error for a set-up that is not there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error
 	 */
 	public static function none(): WP_Error {
@@ -153,7 +153,7 @@ final class SetupStore {
 	/**
 	 * The error for someone else's set-up.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error
 	 */
 	public static function someone_else(): WP_Error {
@@ -163,7 +163,7 @@ final class SetupStore {
 	/**
 	 * The error for a change made from an old view.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error
 	 */
 	public static function stale(): WP_Error {
@@ -173,7 +173,7 @@ final class SetupStore {
 	/**
 	 * Keep the set-up. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return void
 	 */
@@ -184,7 +184,7 @@ final class SetupStore {
 	/**
 	 * Forget the set-up. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function delete(): void {
@@ -194,7 +194,7 @@ final class SetupStore {
 	/**
 	 * The record of what publishing changed, so that it can be put back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>|null Null when there is none.
 	 */
 	public static function read_record(): ?array {
@@ -217,7 +217,7 @@ final class SetupStore {
 	/**
 	 * Keep the put back record. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $record Record.
 	 * @return void
 	 */
@@ -228,7 +228,7 @@ final class SetupStore {
 	/**
 	 * Forget the put back record. Call only inside locked().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function delete_record(): void {
@@ -238,7 +238,7 @@ final class SetupStore {
 	/**
 	 * Whether publishing this set-up has begun. From then on nothing is written or filled.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return bool
 	 */
@@ -249,7 +249,7 @@ final class SetupStore {
 	/**
 	 * The error for work that publishing has closed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error
 	 */
 	public static function published(): WP_Error {
@@ -259,7 +259,7 @@ final class SetupStore {
 	/**
 	 * A set-up with nothing in it yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id The person it belongs to.
 	 * @return array<string, mixed>
 	 */
@@ -293,7 +293,7 @@ final class SetupStore {
 	/**
 	 * Do something while no other request can change the set-up.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param callable $work What to do. Its result is returned.
 	 * @param bool     $wait Whether to wait for the lock, for work that must not be lost: a page that
 	 *                       has been paid for, and Stop here. A button does not wait.
@@ -311,7 +311,7 @@ final class SetupStore {
 	/**
 	 * Whether a request holds the lock now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function busy(): bool {
@@ -321,7 +321,7 @@ final class SetupStore {
 	/**
 	 * Whether a request to the AI is still under way.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $claim Claim, '' when there is none.
 	 * @param int    $at    When it was made.
 	 * @return bool

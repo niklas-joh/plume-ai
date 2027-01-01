@@ -19,14 +19,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A page without a menu entry, reached from the card in chat and on the chat home. What it shows
  * comes from the routes under `plume-pro/v1/site-words`.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SiteWordsPage {
 
 	/**
 	 * Page slug, under the Plume menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const SLUG = 'plume-site-words';
 
@@ -40,7 +40,7 @@ final class SiteWordsPage {
 	/**
 	 * Hook the page and its assets.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -51,7 +51,7 @@ final class SiteWordsPage {
 	/**
 	 * Add the page. Menu::hide_unlisted() takes its entry out of the visible menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function add_menu(): void {
@@ -62,7 +62,7 @@ final class SiteWordsPage {
 	/**
 	 * Load the script and style of the screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $hook Hook suffix of the screen being loaded.
 	 * @return void
 	 */
@@ -77,7 +77,7 @@ final class SiteWordsPage {
 	/**
 	 * Output the mount point.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function render(): void {

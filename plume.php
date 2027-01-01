@@ -3,7 +3,7 @@
  * Plugin Name:       Plume AI Agent - Writing, Pages and SEO
  * Plugin URI:        https://wpaimind.com
  * Description:       AI agent for WordPress: ask for a page in your theme's look or a blog post, review it before it is saved, and write SEO titles and descriptions.
- * Version:           2.7.0
+ * Version:           2.8.0
  * Requires at least: 6.9
  * Requires PHP:      8.1
  * Author:            Niklas Johansson
@@ -46,7 +46,7 @@ if ( ! is_wp_version_compatible( PLUME_MIN_WP_VERSION ) ) {
 // Composer autoloader — loads Plume classes via PSR-4.
 require_once __DIR__ . '/vendor/autoload.php';
 
-define( 'PLUME_VERSION', '2.7.0' );
+define( 'PLUME_VERSION', '2.8.0' );
 define( 'PLUME_FILE', __FILE__ );
 define( 'PLUME_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PLUME_URL', plugin_dir_url( __FILE__ ) );

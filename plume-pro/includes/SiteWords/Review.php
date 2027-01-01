@@ -24,14 +24,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * ask, record, claim, claimed_at, stopped}` with `step` one of `ask`, `review`, `changing`
  * and `done`. `version` goes up when the person changes something.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Review {
 
 	/**
 	 * Seconds after which a question to the AI counts as left behind.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CLAIM_LIFE = 600;
 
@@ -39,7 +39,7 @@ final class Review {
 	 * Look for a detail and keep what is found. The same search again keeps what the AI has already
 	 * said, so that nothing is paid for twice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $kind  One of Fact::KINDS.
 	 * @param string $from  The old detail, '' when not known.
 	 * @param string $to    The new one, '' when not known.
@@ -171,7 +171,7 @@ final class Review {
 	/**
 	 * Why no new search can replace what is there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error|null
 	 */
 	public static function may_begin(): ?WP_Error {
@@ -309,7 +309,7 @@ final class Review {
 	 *
 	 * The request is claimed before it is sent, so that a second press never pays twice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $version Version the person saw.
 	 * @param bool $skip    Whether to check nothing and leave every sentence unticked.
 	 * @return array<string, mixed>|WP_Error The review. `stopped` says why judging stopped.
@@ -405,7 +405,7 @@ final class Review {
 	/**
 	 * Whether a question to the AI is under way.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $review Review.
 	 * @return bool
 	 */
@@ -417,7 +417,7 @@ final class Review {
 	 * Change the ticked places, a few items at a time. Once begun, the ticks are kept and further
 	 * calls carry on until all are done.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int      $version Version the person saw.
 	 * @param string[] $ticks   Place keys.
 	 * @return array<string, mixed>|WP_Error The review.
@@ -462,7 +462,7 @@ final class Review {
 	/**
 	 * Put a change back, a few items at a time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id Record.
 	 * @return array<string, mixed>|WP_Error The record.
 	 */
@@ -492,7 +492,7 @@ final class Review {
 	/**
 	 * Tick or untick a place the person changes themselves.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $version Version the person saw.
 	 * @param string $key     Place.
 	 * @param bool   $done    Whether it is done.
@@ -516,7 +516,7 @@ final class Review {
 	/**
 	 * Drop the open review. What was changed stays, and can still be put back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|WP_Error
 	 */
 	public static function forget(): bool|WP_Error {
@@ -548,7 +548,7 @@ final class Review {
 	 * Whether this person may undo somebody's change: their own, or one whose every item they could
 	 * have changed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $record Record.
 	 * @return bool
 	 */
@@ -574,7 +574,7 @@ final class Review {
 	/**
 	 * The record of this review's change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $review Review.
 	 * @return array<string, mixed>|null
 	 */

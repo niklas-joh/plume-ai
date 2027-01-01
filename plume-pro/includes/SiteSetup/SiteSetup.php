@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A reason against is `{code, message, url}`. The codes are those of Plume's Pages, and besides
  * them `licence`, `switched_off`, `not_empty` and `none`. `url` is where the person can put it right, or ''.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SiteSetup {
 
@@ -39,7 +39,7 @@ final class SiteSetup {
 	/**
 	 * Hook the routes, the frame, the screen and the carrying on. Call once Plume AI has loaded and offers 'pages.make'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -53,7 +53,7 @@ final class SiteSetup {
 	 * Replace the licence check. For tests only.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param callable|null $check Returns whether the licence is paid and active. Null restores Freemius's.
 	 * @return void
 	 */
@@ -64,7 +64,7 @@ final class SiteSetup {
 	/**
 	 * Whether the feature is switched on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function enabled(): bool {
@@ -74,7 +74,7 @@ final class SiteSetup {
 		 * Return false to switch off the card, planning, writing and publishing. Putting a published
 		 * set of pages back stays.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $enabled Default true.
 		 */
 		return (bool) \apply_filters( 'plume_pro_site_setup_enabled', true );
@@ -83,7 +83,7 @@ final class SiteSetup {
 	/**
 	 * Whether the Plume Pro licence is paid and active.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function licensed(): bool {
@@ -93,7 +93,7 @@ final class SiteSetup {
 	/**
 	 * Whether this person may set up the site's pages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function may_use(): bool {
@@ -103,7 +103,7 @@ final class SiteSetup {
 	/**
 	 * The refusal for a request to the AI that threw.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string}
 	 */
 	public static function unreachable(): array {
@@ -117,7 +117,7 @@ final class SiteSetup {
 	 * Whether a failed request may have used credits that nobody was told of: it timed out, threw
 	 * or met a fault of the service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $got What Pages returned.
 	 * @return bool
 	 */
@@ -128,7 +128,7 @@ final class SiteSetup {
 	/**
 	 * Why nothing can be planned or written now. A set-up already made stays reachable all the same.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string, url: string}|null Null when it can.
 	 */
 	public static function blocked(): ?array {
@@ -147,7 +147,7 @@ final class SiteSetup {
 	/**
 	 * Why a new set-up cannot be started on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string, url: string}|null Null when it can.
 	 */
 	public static function start_refusal(): ?array {
@@ -169,7 +169,7 @@ final class SiteSetup {
 	/**
 	 * Why a site with something to put back gets no further set-up of its pages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string}
 	 */
 	public static function one_at_a_time(): array {
@@ -182,7 +182,7 @@ final class SiteSetup {
 	/**
 	 * A refusal from Plume, with the address where the person can put it right.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $refusal As Pages returns it.
 	 * @return array{code: string, message: string, url: string}
 	 */
@@ -196,7 +196,7 @@ final class SiteSetup {
 	 * Whether the site has no published page of its own. WordPress's Sample Page, the privacy policy
 	 * page and WooCommerce's own pages do not count. A front page or posts page somebody chose does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function site_is_empty(): bool {
@@ -222,7 +222,7 @@ final class SiteSetup {
 	/**
 	 * WordPress's own Sample Page, still published and never changed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int Its ID, or 0.
 	 */
 	public static function sample_page_id(): int {
@@ -247,7 +247,7 @@ final class SiteSetup {
 	/**
 	 * The card for the chat home and elsewhere, as this person should see it now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{title: string, text: string, offer?: bool}|null Null for no card. `text` is '' where the title says it all. `offer` marks a set-up not yet begun, which news about the site may stand in front of.
 	 */
 	public static function card(): ?array {
@@ -302,7 +302,7 @@ final class SiteSetup {
 	 * Let a request wait for the AI: up to three calls of two minutes, then a wait for the lock. The
 	 * work is finished even if the browser goes away, because the person has paid for it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function allow_time(): void {

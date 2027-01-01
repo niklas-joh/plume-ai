@@ -23,21 +23,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The one choice of provider that chat and the page editor's change box share.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class AnsweringProvider {
 
 	/**
 	 * Error code for a provider with no key or address set.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const NO_KEY = 'plume_provider_not_set_up';
 
 	/**
 	 * The provider that answers, its slug and the model to ask for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param ProviderFactory $factory        Provider factory.
 	 * @param string          $tier           Current site tier slug.
 	 * @param string          $provider_param Requested provider slug, or '' for the site default.
@@ -144,7 +144,7 @@ final class AnsweringProvider {
 	 *
 	 * A saved model that is no longer on the list stays saved and is not sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string          $slug    Provider slug.
 	 * @param ProviderFactory $factory Provider factory.
 	 * @param string          $tier    Current site tier slug.

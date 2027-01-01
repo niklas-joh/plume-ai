@@ -81,7 +81,7 @@ final class ToolCall {
 	/**
 	 * What the person typed in the chat turn, or '' when there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function request(): string {

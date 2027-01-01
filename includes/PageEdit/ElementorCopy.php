@@ -23,35 +23,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * left out and other people's unsaved copies. Everything written is read back, because it
  * drops what it cannot keep without saying so.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ElementorCopy {
 
 	/**
 	 * Page meta naming Plume's copy, one row for each person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const OWNER_META = '_plume_elementor_copy';
 
 	/**
 	 * Page meta holding the elements from before each publish.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const BEFORE_META = '_plume_elementor_before';
 
 	/**
 	 * The event that removes a copy nobody came back to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CLEANUP = 'plume_elementor_copy_cleanup';
 
 	/**
 	 * Hook the clean-up and the copy's styles.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -64,7 +64,7 @@ final class ElementorCopy {
 	/**
 	 * What stands in the way of writing a copy: unsaved work by this person that is not Plume's.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $page Page.
 	 * @return \WP_Error|null `plume_elementor_stale` carries `copy` and `hash`, to be handed to leave().
 	 */
@@ -92,7 +92,7 @@ final class ElementorCopy {
 	/**
 	 * Remove unsaved work the person has said to leave behind, if it is still what they saw.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $page Page.
 	 * @param int      $copy The copy they were asked about.
 	 * @param string   $hash What it held then.
@@ -108,7 +108,7 @@ final class ElementorCopy {
 	/**
 	 * Write the elements to the person's copy of the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post     $page     Page.
 	 * @param array<mixed> $elements Elements to show.
 	 * @return string|\WP_Error Address of Elementor's preview of the copy.
@@ -155,7 +155,7 @@ final class ElementorCopy {
 	 *
 	 * @internal Public for its test.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int      $copy_id Copy.
 	 * @param \WP_Post $page    Page.
 	 * @return void
@@ -181,7 +181,7 @@ final class ElementorCopy {
 	/**
 	 * Remove a person's copy of a page, when it is still as Plume left it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int      $page_id Page.
 	 * @param int|null $user_id Person. The current one when null.
 	 * @return void
@@ -201,7 +201,7 @@ final class ElementorCopy {
 	 * Remove every copy that is still as Plume left it, for when nothing is left to clean up later.
 	 * Elementor would open such a copy by itself.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function remove_all(): void {
@@ -224,7 +224,7 @@ final class ElementorCopy {
 	/**
 	 * Publish the elements the person has been shown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post     $page        Page.
 	 * @param string       $change      ID of the kept change.
 	 * @param string       $fingerprint The page the change was worked out on.
@@ -276,7 +276,7 @@ final class ElementorCopy {
 	/**
 	 * What Plume last published to a page, if the page is still as it left it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $page_id Page.
 	 * @return array{change: string, data: string, post_id: int, hash: string}|null
 	 */
@@ -290,7 +290,7 @@ final class ElementorCopy {
 	/**
 	 * Put the page back to how it was before the last publish.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $page   Page.
 	 * @param string   $change The change whose publish is to be undone.
 	 * @return bool|\WP_Error
@@ -351,7 +351,7 @@ final class ElementorCopy {
 	/**
 	 * Elementor callback: keep the styles of Plume's copy out of the live page's style file.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $file Style file about to be used.
 	 * @return void
 	 */
@@ -373,7 +373,7 @@ final class ElementorCopy {
 	/**
 	 * Elementor callback: styles are stored as the site has them again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function stop_printing_styles(): void {
@@ -383,7 +383,7 @@ final class ElementorCopy {
 	/**
 	 * Elementor's setting for styles printed in the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function internal(): string {

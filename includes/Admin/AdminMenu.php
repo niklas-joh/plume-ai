@@ -45,7 +45,7 @@ class AdminMenu {
 	 * @since 1.0.0
 	 * @since 2.3.0 Upgrade needs `manage_options`; SEO and Images are listed only while enabled.
 	 * @since 2.6.0 Chat is the top-level screen; Dashboard is gone; Usage and Upgrade are one page.
-	 * @since NEXT_VERSION Plan and usage is a tab of Settings.
+	 * @since 2.8.0 Plan and usage is a tab of Settings.
 	 * @return void
 	 */
 	public static function register(): void {
@@ -91,7 +91,7 @@ class AdminMenu {
 	/**
 	 * Put "Open Plume" first on Plume's row of the Plugins screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int|string, string> $links The row's links.
 	 * @return array<int|string, string>
 	 */
@@ -168,7 +168,7 @@ class AdminMenu {
 	 * Send the old Plan and usage address to its tab in Settings, keeping the result
 	 * of a connection retry that was started there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function redirect_usage(): void {
@@ -196,7 +196,7 @@ class AdminMenu {
 	/**
 	 * Address of the Plan and usage tab in Settings. Only administrators can open it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function plan_url(): string {
@@ -227,7 +227,7 @@ class AdminMenu {
 	 * user cannot open maps to an empty string.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Adds `card`, and drops the row of links under recent chats: those screens are in the menu.
+	 * @since 2.8.0 Adds `card`, and drops the row of links under recent chats: those screens are in the menu.
 	 * @return array{usage: string, notice: array{text: string, url: string}|null, card: array{title: string, text: string, url: string, image: string}|null}
 	 */
 	public static function home_links(): array {
@@ -262,7 +262,7 @@ class AdminMenu {
 	 * A row carries `text` for the box, or, with 'content.descriptions', the `url` of an admin screen
 	 * it opens instead.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $rows What the filter returned.
 	 * @return array<int, array<string, string>> Each with `list`, `label` and `text` or `url`.
 	 */
@@ -398,7 +398,7 @@ class AdminMenu {
 	/**
 	 * An address, cleaned, only when it opens a Plume screen of this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $address Address.
 	 * @return string|null
 	 */

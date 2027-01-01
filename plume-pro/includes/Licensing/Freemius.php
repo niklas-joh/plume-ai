@@ -231,7 +231,7 @@ final class Freemius {
 	 * Looks at the menu itself, after Plume AI has had its turn: an older Plume AI has the menu
 	 * without announcing that it loaded, and an item added there would show in it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function keep_account_page_reachable(): void {
@@ -246,7 +246,7 @@ final class Freemius {
 	 * The page is opened from a button there and has no menu entry of its own. The old address
 	 * of Plan and usage is used because it works in every version of Plume AI.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $html The SDK's page.
 	 * @return string
 	 */

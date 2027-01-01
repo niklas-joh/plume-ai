@@ -32,7 +32,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * It is free and uses no Plume credits, whichever AI the site writes with. remove() is the one
  * way in, for the button's REST route and for the ability. Part of the Images module.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class BackgroundRemoval {
 
@@ -44,7 +44,7 @@ final class BackgroundRemoval {
 	/**
 	 * Hook up the button, its route and the ability.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -59,7 +59,7 @@ final class BackgroundRemoval {
 	/**
 	 * Register `POST plume/v1/images/background`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -88,7 +88,7 @@ final class BackgroundRemoval {
 	/**
 	 * Whether the current user may remove this picture's background.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $attachment_id Picture.
 	 * @return bool
 	 */
@@ -101,7 +101,7 @@ final class BackgroundRemoval {
 	/**
 	 * Permission check of the route. Connecting the site is an administrator's choice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Incoming request.
 	 * @return bool
 	 */
@@ -113,7 +113,7 @@ final class BackgroundRemoval {
 	/**
 	 * Answer the button.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Incoming request.
 	 * @return \WP_REST_Response `{ id, url }` of the new picture, or an error.
 	 */
@@ -134,7 +134,7 @@ final class BackgroundRemoval {
 	/**
 	 * Save a copy of a photo with its background made transparent. Callers check may_remove().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $attachment_id Photo.
 	 * @param bool $connect       Whether to connect a site that has not been. Only an administrator asks.
 	 * @return int|WP_Error The new attachment's ID, or an error whose data holds a `status`.
@@ -181,7 +181,7 @@ final class BackgroundRemoval {
 	/**
 	 * Register the ability. It cannot connect a site: that is the button's job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_ability(): void {
@@ -219,7 +219,7 @@ final class BackgroundRemoval {
 	/**
 	 * Add the button to a photo's details.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $fields Fields of the attachment form.
 	 * @param \WP_Post             $post   Attachment.
 	 * @return array<string, mixed>
@@ -264,7 +264,7 @@ final class BackgroundRemoval {
 	/**
 	 * Load the button's script.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function enqueue(): void {
@@ -274,7 +274,7 @@ final class BackgroundRemoval {
 	/**
 	 * Load it on the edit screen of a picture, which has the same fields and no media window.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $hook Current admin page.
 	 * @return void
 	 */

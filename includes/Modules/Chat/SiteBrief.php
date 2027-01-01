@@ -226,7 +226,7 @@ final class SiteBrief {
 	/**
 	 * The forms a new page can show, as "number name". Named only to someone who can make a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	private static function contact_forms(): array {

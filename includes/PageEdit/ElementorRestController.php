@@ -22,14 +22,14 @@ use Plume\Telemetry\Telemetry;
  * The browser only ever names the page, the kept change and the lines switched off. No route
  * takes page content, and none of them asks the model.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ElementorRestController {
 
 	/**
 	 * Register the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -84,7 +84,7 @@ final class ElementorRestController {
 	/**
 	 * Write the ticked changes to the unpublished copy and give its preview address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -105,7 +105,7 @@ final class ElementorRestController {
 	/**
 	 * Publish what the person has been shown. On a draft this saves the draft.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -132,7 +132,7 @@ final class ElementorRestController {
 	/**
 	 * Drop a change and Plume's copy of it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -156,7 +156,7 @@ final class ElementorRestController {
 	/**
 	 * Put the page back to how it was before Plume published to it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -175,7 +175,7 @@ final class ElementorRestController {
 	/**
 	 * Leave older unsaved work behind, after the person has said so.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */

@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, ai writer, content generator, seo, gutenberg
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.7.0
+Stable tag: 2.8.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -82,7 +82,7 @@ At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To 
 
 == Changelog ==
 
-= NEXT_VERSION =
+= 2.8.0 - 2027-01-01 =
 
 Have Plume design pages in the layout and look you choose, create pictures with your Plume credits, and remove photo backgrounds with one button.
 

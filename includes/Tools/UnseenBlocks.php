@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class UnseenBlocks {
 
@@ -76,7 +76,7 @@ final class UnseenBlocks {
 	/**
 	 * A version of a body as the review should read it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Block content.
 	 * @return string The same content when there is nothing to name.
 	 */

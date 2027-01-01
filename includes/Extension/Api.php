@@ -163,7 +163,7 @@ final class Api {
 	 *
 	 * Capability: 'web.request'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function can_request_web(): bool {
@@ -176,7 +176,7 @@ final class Api {
 	 *
 	 * Capability: 'web.request'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $url  A full http or https address.
 	 * @param array  $args Optional `method` (GET or HEAD), `ports`, `timeout`, `bytes` and `agent`.
 	 * @return array{found: string, url: string, response: array<string,mixed>|WP_Error|null} `found` is

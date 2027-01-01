@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Loads a page with no cookies, staying on the same site however it redirects.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class OwnPage {
 
@@ -27,7 +27,7 @@ final class OwnPage {
 	/**
 	 * The page, or null when it could not be looked at. Null never says anything about the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url Its address.
 	 */

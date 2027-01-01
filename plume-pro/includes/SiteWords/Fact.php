@@ -16,49 +16,49 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Cleaning, checking and taking apart the old and the new detail.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Fact {
 
 	/**
 	 * A street address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ADDRESS = 'address';
 
 	/**
 	 * A phone number.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PHONE = 'phone';
 
 	/**
 	 * An email address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const EMAIL = 'email';
 
 	/**
 	 * All three.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const KINDS = [ self::ADDRESS, self::PHONE, self::EMAIL ];
 
 	/**
 	 * Longest detail, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX = 200;
 
 	/**
 	 * Street words and their short forms.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const SHORT = [
 		'Lane'      => 'Ln',
@@ -85,7 +85,7 @@ final class Fact {
 	/**
 	 * One line of plain words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $value As typed or sent.
 	 * @return string
 	 */
@@ -101,7 +101,7 @@ final class Fact {
 	/**
 	 * Why a detail cannot be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $kind  One of KINDS.
 	 * @param string $value From clean().
 	 * @return string|null Words for the person, or null when it can.
@@ -134,7 +134,7 @@ final class Fact {
 	/**
 	 * Whether the person's own message holds this detail.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $kind    One of KINDS.
 	 * @param string $value   From clean().
 	 * @param string $request What the person typed.
@@ -158,7 +158,7 @@ final class Fact {
 	/**
 	 * The digits of a phone number, without a bracketed trunk zero.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $value Number.
 	 * @return string
 	 */
@@ -169,7 +169,7 @@ final class Fact {
 	/**
 	 * An address taken apart. A part it does not have is ''.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $value Address on one line.
 	 * @return array{number: string, street: string, town: string, postcode: string, number_last: bool}
 	 */
@@ -218,7 +218,7 @@ final class Fact {
 	/**
 	 * The details of one kind that stand in a piece of text, as written there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $kind  One of KINDS.
 	 * @param string $plain Readable text.
 	 * @return string[]
@@ -237,7 +237,7 @@ final class Fact {
 	/**
 	 * A form of a detail that is the same however it was spaced or cased.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $kind  One of KINDS.
 	 * @param string $value Detail.
 	 * @return string

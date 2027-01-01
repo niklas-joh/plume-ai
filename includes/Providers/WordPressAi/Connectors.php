@@ -110,7 +110,7 @@ class Connectors {
 	 * for them. Google and OpenAI are not in it: they always have a choice of their own.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Adds `image_ais`.
+	 * @since 2.8.0 Adds `image_ais`.
 	 * @return array{present: bool, url: string, providers: array<string,array{connected: bool, source: string}>, image_ais: list<array{value: string, label: string}>}
 	 */
 	public function data(): array {
@@ -143,7 +143,7 @@ class Connectors {
 	/**
 	 * The name a connector gives itself. The text comes from another plugin.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id Connector id.
 	 * @return string The name, or the id when it has none.
 	 */
@@ -157,7 +157,7 @@ class Connectors {
 	/**
 	 * Every connected AI that makes pictures, by name. It may ask each one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string,string> Connector id => name.
 	 */
 	public function picture_ais(): array {
@@ -174,7 +174,7 @@ class Connectors {
 	/**
 	 * The other connected AIs that make pictures, as choices.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return list<array{value: string, label: string}>
 	 */
 	private function image_ais(): array {
@@ -208,7 +208,7 @@ class Connectors {
 	/**
 	 * Whether an AI other than Claude is ready to be asked, which might make pictures.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public function has_other_provider(): bool {

@@ -21,21 +21,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * meta, so that the page can be given another design later. Meta is deleted with the page, is not
  * offered over REST and is left out of exports and translations.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageSource {
 
 	/**
 	 * Meta key. The leading underscore makes it protected.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const META_KEY = '_plume_page_sections';
 
 	/**
 	 * Keep the list out of export files and translations.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -46,7 +46,7 @@ final class PageSource {
 	/**
 	 * Most sections and designs a page keeps. The newest are kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_SECTIONS = 60;
 	private const MAX_DESIGNS  = 12;
@@ -54,7 +54,7 @@ final class PageSource {
 	/**
 	 * Keep what a new page was drawn from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $post_id  The page.
 	 * @param array<int, mixed>     $sections Sections as drawn.
 	 * @param array<string, string> $design   Its design's settings.
@@ -67,7 +67,7 @@ final class PageSource {
 	/**
 	 * What keep() stores, for a caller that has to know it before it is stored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $post_id  The page.
 	 * @param array<int, mixed>     $sections Sections as drawn.
 	 * @param array<string, string> $design   Its design's settings.
@@ -85,7 +85,7 @@ final class PageSource {
 	/**
 	 * What a page was drawn from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id The page.
 	 * @return array{post_id: int, sections: array<int, mixed>, designs: array<int, mixed>, kit: string}|null
 	 *         Null for a page with none, such as one copied from another by a plugin.
@@ -99,7 +99,7 @@ final class PageSource {
 	/**
 	 * Whether a page was last drawn with no dark background.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id The page.
 	 * @return bool
 	 */
@@ -119,7 +119,7 @@ final class PageSource {
 	/**
 	 * The designs a page has been drawn in, the newest last.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $kept From of().
 	 * @return array<int, array{design: array<string, string>, surfaces: array<string, array>}>
 	 */
@@ -131,7 +131,7 @@ final class PageSource {
 	 * Note another design a page has been drawn in, or sections added to it since it was made.
 	 * Nothing is taken away: the saved page may still be in an earlier design, or go back to one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $post_id  The page. One with nothing kept stays so.
 	 * @param array<string, string> $design   The design's settings.
 	 * @param array<int, mixed>     $sections Sections added.
@@ -160,7 +160,7 @@ final class PageSource {
 	 * Put changed sections in place of the kept ones, such as after a link in them moved. The
 	 * designs the page has been drawn in stay.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int               $post_id  The page. One with nothing kept stays so.
 	 * @param array<int, mixed> $sections Sections, in the order they were kept.
 	 * @return void
@@ -202,7 +202,7 @@ final class PageSource {
 	/**
 	 * Filter callback: leave the list out of an export.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed  $skip     Whether the meta is already left out.
 	 * @param string $meta_key Meta key.
 	 * @return bool
@@ -214,7 +214,7 @@ final class PageSource {
 	/**
 	 * Filter callback: leave the list out of what Polylang copies between languages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $keys Meta keys Polylang means to copy.
 	 * @return mixed The keys without this one.
 	 */

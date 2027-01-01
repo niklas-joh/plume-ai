@@ -52,7 +52,7 @@ final class ProviderPrompt {
 	 * one, so there is no link.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION `automatic` is gone with the Automatic choice.
+	 * @since 2.8.0 `automatic` is gone with the Automatic choice.
 	 * @param ProviderFactory $factory Factory that resolves the image route.
 	 * @return array{show: bool, url: string} `url` is '' unless `show`.
 	 */

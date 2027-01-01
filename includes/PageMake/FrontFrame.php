@@ -19,21 +19,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Nothing here checks a nonce or a right: each caller does both first.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class FrontFrame {
 
 	/**
 	 * Lowest ID used for stand-in posts, far above what a site reaches.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const ID_FLOOR = 1500000000;
 
 	/**
 	 * Span of the ID range, keeping concurrent requests apart without reaching into reserved territory.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const ID_SPAN = 400000000;
 
@@ -41,7 +41,7 @@ final class FrontFrame {
 	 * Turn this front end request into the page. The caller has already checked the nonce and that
 	 * this person may see it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP      $wp     The request.
 	 * @param \WP_Post $page   A saved page, one from page(), or a post from post().
 	 * @param string   $marker Name of the meta tag that tells the frame what it holds.
@@ -56,7 +56,7 @@ final class FrontFrame {
 	 * Menu, front page, featured image and parent are the real ones. Nothing is saved or cached. The
 	 * caller has already checked the nonce and that this person may see it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP                                                                                           $wp      The request.
 	 * @param \WP_Post                                                                                      $page    The saved page.
 	 * @param string                                                                                        $content Block content to show on it.
@@ -138,7 +138,7 @@ final class FrontFrame {
 	/**
 	 * Whether the admin screens can read a frame holding a front end page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function same_origin(): bool {
@@ -155,7 +155,7 @@ final class FrontFrame {
 	 * Answer a stand-in post's categories, tags and the like, so that none is looked up or left in
 	 * a persistent cache.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                            $post_id   The stand-in.
 	 * @param string                         $post_type Its post type.
 	 * @param array<string, array<int, int>> $terms     Term IDs by taxonomy. Any other taxonomy has none.
@@ -180,7 +180,7 @@ final class FrontFrame {
 	 * An ID for a stand-in post. Different on every request, so that one request never removes
 	 * another's posts. A few IDs above it are free for the page's attachments.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int
 	 */
 	public static function new_id(): int {
@@ -190,7 +190,7 @@ final class FrontFrame {
 	/**
 	 * An unsaved page, with the meta the theme needs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                                                                                           $id      From new_id().
 	 * @param string                                                                                        $title   Page title.
 	 * @param string                                                                                        $content Block content.
@@ -218,7 +218,7 @@ final class FrontFrame {
 	/**
 	 * Answer a stand-in post's meta, and refuse writes to it, until the request ends.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                                $post_id The stand-in.
 	 * @param array<string, string|array<mixed>> $meta    Its meta.
 	 * @return void
@@ -252,7 +252,7 @@ final class FrontFrame {
 	/**
 	 * A post that is in the object cache until the request ends, and never in the database.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $id     ID, from new_id().
 	 * @param array<string, string> $fields Post fields.
 	 * @return \WP_Post

@@ -24,7 +24,7 @@ use Plume\Tools\ToolRegistry;
  * One instance serves a whole request, so the site-wide questions are asked once
  * and a post named by several replies is read once.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 class PostState {
 
@@ -52,7 +52,7 @@ class PostState {
 	/**
 	 * Read posts as one user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id The person the next steps are for.
 	 */
 	public function __construct( private int $user_id ) {}
@@ -69,7 +69,7 @@ class PostState {
 	 * `rewritable` is false for a body that holds more than text. Chat reads a post as
 	 * plain text, so a rewrite could lose its links, pictures, embeds or shortcodes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post The post.
 	 * @return array{post_status:string,needs:string[],rewritable:bool}
 	 */

@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * A screen reached from the chat home, with no menu item of its own.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SiteCheckPage {
 
@@ -34,7 +34,7 @@ final class SiteCheckPage {
 	/**
 	 * Hook the page and its assets.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function register(): void {
 		\add_action( 'admin_menu', [ self::class, 'add_menu' ], 20 );
@@ -44,7 +44,7 @@ final class SiteCheckPage {
 	/**
 	 * Add the page. Menu takes it out of the list again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function add_menu(): void {
 		$title      = \__( 'Site check', 'plume-pro' );
@@ -54,7 +54,7 @@ final class SiteCheckPage {
 	/**
 	 * Load the screen's script and style.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param mixed $hook The screen being loaded.
 	 */
@@ -69,7 +69,7 @@ final class SiteCheckPage {
 	/**
 	 * Print the screen's root.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function render(): void {
 		if ( ! SiteCheck::may_use() ) {

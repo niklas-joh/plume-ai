@@ -59,7 +59,7 @@ class PlansRestController {
 	 *
 	 * @since 1.8.0
 	 * @since 1.9.0 Replaced the ToolExecutor dependency with PostWriter.
-	 * @since NEXT_VERSION Takes where the person approves.
+	 * @since 2.8.0 Takes where the person approves.
 	 * @param PostWriter $post_writer PostWriter service for create/update operations.
 	 * @param string     $approved_on `plume` for its own review, or `card` for the card in an AI app.
 	 */
@@ -198,7 +198,7 @@ class PlansRestController {
 	/**
 	 * The execute route: execute_plan(), one at a time for this person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -209,7 +209,7 @@ class PlansRestController {
 	/**
 	 * The discard route: dismiss_plan(), one at a time for this person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -236,7 +236,7 @@ class PlansRestController {
 	 * @since 2.3.0 Records the change on the chat message that carried the plan.
 	 * @since 2.4.0 The request may choose status 'future' with a `post_date` to schedule the post.
 	 * @since 2.6.0 The reply carries `not_saved` when fields were left out.
-	 * @since NEXT_VERSION The reply carries `post_action`, as hydrated for a chat message.
+	 * @since 2.8.0 The reply carries `post_action`, as hydrated for a chat message.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -356,7 +356,7 @@ class PlansRestController {
 	 * their stored plan (which also keeps it for another hour), so a later change can be told apart.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Takes the edited body of a new post as `content`, and says for a new post
+	 * @since 2.8.0 Takes the edited body of a new post as `content`, and says for a new post
 	 *                     where to see it in the theme and what it links to (see DraftPage::view()).
 	 *                     For a change to a post, `saves` is the body applying would store.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
@@ -512,7 +512,7 @@ class PlansRestController {
 	/**
 	 * Why the current user may not make the new content a plan describes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array  $plan   Stored plan of a new post.
 	 * @param string $status Status it would be saved with.
 	 * @return \WP_Error|null A 403, or null when they may.
@@ -529,7 +529,7 @@ class PlansRestController {
 	/**
 	 * What the site's settings and the user's role say about any change to content.
 	 *
-	 * @since NEXT_VERSION Public, so that nothing is drawn for a change that may not be applied.
+	 * @since 2.8.0 Public, so that nothing is drawn for a change that may not be applied.
 	 * @param string $post_type Post type.
 	 * @param array  $plan      Stored plan.
 	 * @param string $status    Status it would be saved with.

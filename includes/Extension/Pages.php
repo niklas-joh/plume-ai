@@ -81,7 +81,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * replace() writes a new version over a published page, and put_back() undoes it (capability
  * 'pages.replace').
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Pages {
 
@@ -93,7 +93,7 @@ final class Pages {
 	/**
 	 * Why this person cannot make pages on this site now. Spends and changes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string}|null Null when they can. Codes `not_allowed` and `writes_off`.
 	 */
 	public static function refusal(): ?array {
@@ -116,7 +116,7 @@ final class Pages {
 	 * and line ends, and each part must stand there. An email address, phone number or web address in
 	 * the answer must besides be one that is in the words as a whole. Reads and changes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $answer The answer.
 	 * @param string $words  The page's words.
 	 * @return bool
@@ -129,7 +129,7 @@ final class Pages {
 	 * Some words without the email addresses, phone numbers and web addresses written in them, by the
 	 * rule that write() judges its words by. Reads and changes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $words Words.
 	 * @return string
 	 */
@@ -144,7 +144,7 @@ final class Pages {
 	 * Asks the site for its home page, once in a request, so call it only for something a person
 	 * asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $words Words, such as a page's title.
 	 * @return bool
 	 */
@@ -156,7 +156,7 @@ final class Pages {
 	 * Why no page can be published here now, whoever asks and whichever page: changes or publishing
 	 * are switched off in the settings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string}|null Null when they can be. Code `writes_off`.
 	 */
 	public static function publish_refusal(): ?array {
@@ -168,7 +168,7 @@ final class Pages {
 	/**
 	 * Why the chosen connection cannot write a page now. Asks no AI.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string}|null Null when it can. Codes `no_connection`, `no_tools` and
 	 *         `connection_failed`.
 	 */
@@ -179,7 +179,7 @@ final class Pages {
 	/**
 	 * Whether writing a page spends the site's Plume credits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool False where the site's own AI account pays.
 	 */
 	public static function uses_credits(): bool {
@@ -189,7 +189,7 @@ final class Pages {
 	/**
 	 * Credits left this month.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int|null Null when pages spend no credits, the site has no limit, or the person may not
 	 *         edit pages.
 	 */
@@ -200,7 +200,7 @@ final class Pages {
 	/**
 	 * The designs a page can be drawn in, and the one this person uses now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{current: string, designs: array<int, array{id: string, name: string, swatch: string, settings: array<string, string>, sample: string}>}|array{code: string, message: string}
 	 *         `settings` holds `style`, `colour`, `corners`, `spacing` and `headings`. `sample` is the
 	 *         address of an example page in this design, to frame on the site itself, or '' where it
@@ -251,7 +251,7 @@ final class Pages {
 	/**
 	 * Keep a design as this person's choice for their next page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id An `id` from designs().
 	 * @return bool False when the person may not, the design is not there or the choice is switched off.
 	 */
@@ -272,7 +272,7 @@ final class Pages {
 	 * from designs(), `previews` an address by look, each with a query string, shown in place of
 	 * Plume's sample page, and `onUsed` is called with the design's ID and `{ name, swatch }`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string The handle, or '' when this person cannot make pages.
 	 */
 	public static function designer(): string {
@@ -285,7 +285,7 @@ final class Pages {
 	 * The site's language and writing voice are added, and `data` is sent apart from the task and
 	 * marked as never being an instruction. A first answer that `check` refuses is sent back once.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $question {
 	 *     The question.
 	 *
@@ -316,7 +316,7 @@ final class Pages {
 	/**
 	 * Whether a published page may be given a new version by this person. Sends nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return array{title: string, hash: string, as_built: bool}|array{code: string, message: string, builder?: string}
 	 *         `hash` is of the content. `as_built` is whether that is still what Plume built. Codes
@@ -342,7 +342,7 @@ final class Pages {
 	 * The words of a published page, when a visitor gets them. Requests the page from the site
 	 * itself, so call it only for something a person asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return array{title: string, words: string, too_long: bool, links_lost: string[]}|array{code: string, message: string}
 	 *         `words` leave out what stands in shortcodes and hold no link addresses, except email
@@ -386,7 +386,7 @@ final class Pages {
 	 * turn into addresses. A web address, email address or phone number that is not in `known` is
 	 * never linked or written: the first such answer is sent back, a second is mended.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $page {
 	 *     The page to write.
 	 *
@@ -467,7 +467,7 @@ final class Pages {
 	/**
 	 * Whether a new version may be written over a published page now. Saves nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page.
 	 * @param array $page {
 	 *     The new version: what show() takes, and these two.
@@ -488,7 +488,7 @@ final class Pages {
 	 * content and the settings for its theme and design change. Call again with the same arguments
 	 * after a request that was cut off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $post_id Page.
 	 * @param array<string, mixed> $page    As for may_replace().
 	 * @param array<string, mixed> $before  From may_replace(), stored by the caller before this call.
@@ -503,7 +503,7 @@ final class Pages {
 	 * Make a replaced page what it was. Its status stays as it is. The writes and publishing settings
 	 * do not stop it, because it only gives back what was there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $post_id Page.
 	 * @param array<string, mixed> $before  The one replace() was called with.
 	 * @return array{url: string, hash: string}|array{code: string, message: string, kept?: bool} Codes `not_allowed`,
@@ -518,7 +518,7 @@ final class Pages {
 	/**
 	 * Make an empty draft page and hold its address, so that other pages can link to it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $title Title: one line of plain words, at most 60 characters.
 	 * @param int    $order Place in the order of pages.
 	 * @return array{post_id: int, path: string}|array{code: string, message: string} `path` as path() gives it.
@@ -553,7 +553,7 @@ final class Pages {
 	/**
 	 * Where a page is or will be once published, as it is now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return string The path with the site's own folder, and the query where addresses are plain
 	 *         (`/blog/services/` or `/blog/?page_id=12`). '' when the person may not edit the page.
@@ -574,7 +574,7 @@ final class Pages {
 	/**
 	 * Draw a page into a draft that is empty or still exactly as it was last built here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $post_id  Page, from reserve().
 	 * @param array<int, mixed>     $sections Sections, from write().
 	 * @param string                $design   An `id` from designs(). One that is not there gives the person's own choice.
@@ -639,7 +639,7 @@ final class Pages {
 	 * Point a draft's links at new addresses, after a page's address has changed. Only a link that
 	 * still stands as it was written is changed. A page edited by hand stays marked as edited.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $post_id Page.
 	 * @param array<string, string> $paths   Old path => new path.
 	 * @return array{hash: string, to_check: array<int, array{label: string, text: string}>, links: array<int, array{words: string, url: string, found: bool|null}>, contacts: array<int, array{words: string, url: string, found: bool|null}>, left_out: string[]}|array{code: string, message: string}
@@ -694,7 +694,7 @@ final class Pages {
 	/**
 	 * Why publish() would refuse this page now. Changes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return array{code: string, message: string}|null Null when it would not. Codes `not_allowed`,
 	 *         `writes_off`, `not_a_draft`, `locked` and `would_alter`.
@@ -719,7 +719,7 @@ final class Pages {
 	/**
 	 * Publish a draft page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return array{url: string, hash: string}|array{code: string, message: string} `hash` is of the content as
 	 *         it went live. Codes as may_publish().
@@ -735,7 +735,7 @@ final class Pages {
 	 * Publishing again works only for the same page, unchanged since this method drafted it, so it
 	 * is never a way round a setting that stops publishing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Page.
 	 * @param string $status  `draft` or `publish`.
 	 * @return array{url: string, hash: string}|array{code: string, message: string} Codes `not_allowed`, `locked`,
@@ -788,7 +788,7 @@ final class Pages {
 	 * Turn this front end request into a page, with the theme around it, for the signed-in person.
 	 * Nothing is saved. Check your own nonce first, in a `parse_request` handler.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP   $request The request.
 	 * @param array $page    `post_id` of a saved page, or a page not saved: `title`, `sections` (from
 	 *                       write()), `links` (name => path) and `design` (an id from designs(), or settings).
@@ -825,7 +825,7 @@ final class Pages {
 	/**
 	 * A page as a whole document for a sandboxed frame, without the theme's header and footer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $page As for show().
 	 * @return string '' when the person may not see it or it cannot be built.
 	 */

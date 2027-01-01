@@ -128,7 +128,7 @@ final class ManagedLink {
 	/**
 	 * The screen load check, run at shutdown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function check_after_screen(): void {

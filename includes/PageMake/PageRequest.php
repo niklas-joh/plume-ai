@@ -25,21 +25,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The model is offered one tool, which writes nothing: by default one that takes a list of
  * sections. It is asked through the provider chat would use.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageRequest {
 
 	/**
 	 * Seconds to wait for a whole page to be written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const TIMEOUT = 120;
 
 	/**
 	 * Ask, and take the answer as the arguments of one tool.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                    $system     Instructions.
 	 * @param string                    $message    The one message.
 	 * @param callable                  $check      As for PageModelCall::run(). Takes what the model sent.
@@ -82,7 +82,7 @@ final class PageRequest {
 	/**
 	 * The tool that takes a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>
 	 */
 	private static function tool(): array {

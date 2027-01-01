@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Neither tool saves a page. Both run as the person chatting, after the tool gate.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageTools {
 
@@ -31,7 +31,7 @@ final class PageTools {
 	/**
 	 * How many details to fill in a page lists.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CHECKS = 12;
 
@@ -42,14 +42,14 @@ final class PageTools {
 	/**
 	 * What the model does with a page that rests on another website, which nothing here can read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const WORDS_FIRST = 'Plume cannot read other websites. When the page should take its words or facts from one and those words are not in the chat, do not write it: ask the person to paste them here. A link to put on the page, an address only mentioned in passing, or an address on this site changes nothing.';
 
 	/**
 	 * WORDS_FIRST, or where Plume can read a website, what to do with its address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function words_first(): string {
@@ -62,7 +62,7 @@ final class PageTools {
 	 * JSON Schema for one `to_check` item — `{label, text}` — shared across the page-change and
 	 * new-version tools and `plan_page` so the shape cannot drift between them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>
 	 */
 	public static function check_item_schema(): array {
@@ -86,7 +86,7 @@ final class PageTools {
 	/**
 	 * How to write the page, given to the model once it is making one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	private static function rules(): string {
@@ -110,7 +110,7 @@ final class PageTools {
 	/**
 	 * Check a page the model wrote, and keep it for the card.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $args    Tool arguments.
 	 * @param int                  $user_id The person chatting.
 	 * @return array<string, mixed> `status` page_ready with `id`, `title` and `sections`; `status`
@@ -230,7 +230,7 @@ final class PageTools {
 	/**
 	 * Pictures in the media library that may go on a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $args Tool arguments: `words`.
 	 * @return array<string, mixed>
 	 */
@@ -246,7 +246,7 @@ final class PageTools {
 	/**
 	 * Library pictures the current person may read, newest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $words Words to search for, or '' for any picture.
 	 * @param int    $limit Most pictures looked at.
 	 * @return \WP_Post[]
@@ -274,7 +274,7 @@ final class PageTools {
 	/**
 	 * A picture as a model is told of it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $picture Attachment.
 	 * @return array{id: int, title: string, description: string}
 	 */
@@ -292,7 +292,7 @@ final class PageTools {
 	 * Anything still in square brackets is listed too, whether or not the model said so, because a
 	 * reader must never meet "[opening hours]" on a published page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed  $sent    What the model sent: a list of label and text.
 	 * @param string $content The page's markup.
 	 * @param string $as_is   The markup of the page being written again. Words in brackets that stand on it
@@ -352,7 +352,7 @@ final class PageTools {
 	/**
 	 * Markup as a reader sees it, on one line.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $markup Markup or plain text.
 	 * @return string
 	 */
@@ -366,7 +366,7 @@ final class PageTools {
 	/**
 	 * A library name as plain text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text Stored text.
 	 * @return string
 	 */

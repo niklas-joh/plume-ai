@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * a control for it, and in CSS kept on the section's block where it has none. Both are WordPress's
  * own, so the page keeps its design without Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DesignedLook extends SectionKit {
 
 	/**
 	 * Layouts from an add-on set their own sizes and colours, which would beat the design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string[]
 	 */
 	protected const LAYOUTS = [];
@@ -35,7 +35,7 @@ final class DesignedLook extends SectionKit {
 	/**
 	 * The tones of a section and what their colours are called in the styling.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var array<string, string>
 	 */
 	public const PALETTE = [
@@ -49,7 +49,7 @@ final class DesignedLook extends SectionKit {
 	 * What a section is known by in a design, so that its styling stays with it when a section above
 	 * it can no longer be drawn. Pictures are left out, since one may have gone since.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s A checked section.
 	 * @return string
 	 */
@@ -62,7 +62,7 @@ final class DesignedLook extends SectionKit {
 	/**
 	 * Set up the kit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>  $made   The AI's design, as PageDesigner keeps it: `every` and each of
 	 *                                      `sections` (by section_key()) hold checked
 	 *                                      CSS by screen size, and `palette` the
@@ -86,7 +86,7 @@ final class DesignedLook extends SectionKit {
 	/**
 	 * Markup for one checked section.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s      A checked section.
 	 * @param int                  $level  Level of the section's own heading.
 	 * @param string|null          $before Tone of the section above.

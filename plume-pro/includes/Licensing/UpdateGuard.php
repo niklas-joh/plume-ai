@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * from Freemius, and the Plugins screen checks the PHP version of an update but not the
  * WordPress version, so it would offer one that WordPress then refuses to install.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class UpdateGuard {
 
 	/**
 	 * Take the Plume Pro update out of the list when this WordPress cannot run it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $updates The `update_plugins` site transient.
 	 * @return mixed The same value, or a copy without the Plume Pro update.
 	 */
@@ -54,7 +54,7 @@ final class UpdateGuard {
 	 * licence button, but does not find it in the markup WordPress draws now. Without a download
 	 * address WordPress draws no button.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed  $result The `plugins_api` answer, after the SDK has filled it in.
 	 * @param string $action The `plugins_api` action.
 	 * @param mixed  $args   The `plugins_api` arguments.
@@ -91,7 +91,7 @@ final class UpdateGuard {
 	 * page itself. The SDK's own "Install Update Now" button would only answer that the plugin is up
 	 * to date, so it is hidden with it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $html   The licence page.
 	 * @param mixed  $update The newest release the SDK knows of (\FS_Plugin_Tag), or false.
 	 * @return string

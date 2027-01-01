@@ -24,14 +24,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * press goes on where a failed or killed one stopped: it skips what is done and never overwrites an
  * earlier value in the record. From the moment the record is there, nothing is written or filled.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Publisher {
 
 	/**
 	 * Publish the pages whose drafts the person has just seen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $asked {
 	 *     What the person sent.
 	 *
@@ -138,7 +138,7 @@ final class Publisher {
 	 * Whether the person may take Sample Page offline. Where a classic menu links to it, the link
 	 * has to go too, or visitors would meet an error, and that takes the right to change menus.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $page_id Sample Page.
 	 * @return bool
 	 */
@@ -151,7 +151,7 @@ final class Publisher {
 	 * Whether the person holds every right needed to put back what the record holds. Half a put
 	 * back is worse than none: a front page left pointing at a draft shows visitors an error.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $record Put back record.
 	 * @return bool
 	 */
@@ -185,7 +185,7 @@ final class Publisher {
 	 * nothing else is left, and a finished set-up with it. Until then it keeps the list, for coming
 	 * back to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int|null $version Version of the set-up the person saw, null where there is none.
 	 * @param bool     $trash   Move the drafts that are still as they were built to the bin, so that
 	 *                          their addresses are free again.
@@ -286,7 +286,7 @@ final class Publisher {
 	/**
 	 * Details of a page still to fill in that its draft still holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up.
 	 * @return array<int, array{label: string, text: string}>
 	 */
@@ -305,7 +305,7 @@ final class Publisher {
 	 * Whether the new homepage can be shown in front, and whether that is ticked. `for_admin` says
 	 * that it could be, but not by this person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return array{offer: bool, ticked: bool, warning: string, for_admin: bool}
 	 */
@@ -335,7 +335,7 @@ final class Publisher {
 	 * Whether the new pages are to be added to the menu: as the person ticked it. Where they have
 	 * not, not on a site in several languages, as one menu may serve them all.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return bool
 	 */

@@ -23,14 +23,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A row is `{key, item, title, note, url, view, parts, group, reason, rewritten, done, tickable}`
  * with `group` one of `change`, `you`, `left` and `changed`.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WordsState {
 
 	/**
 	 * The view for the signed-in person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>
 	 */
 	public static function view(): array {
@@ -106,7 +106,7 @@ final class WordsState {
 	/**
 	 * The rows of a review.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>      $review Review.
 	 * @param array<string, mixed>|null $record Record of its change.
 	 * @return array<int, array<string, mixed>>
@@ -291,7 +291,7 @@ final class WordsState {
 	/**
 	 * What to say about an open change where space is short.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{title: string, text: string}|null Null when nothing is open for this person.
 	 */
 	public static function card(): ?array {

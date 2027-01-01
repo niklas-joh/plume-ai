@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A set-up touches a person when it is theirs, or when an answer in it, typed or found on the
  * site, holds their email address. The pages made from it are the site's and stay.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SetupPrivacy {
 
@@ -27,7 +27,7 @@ final class SetupPrivacy {
 	 * Hook the exporter, the eraser and account removal. Called while the plugin boots, because a
 	 * set-up holds personal data whatever Plume AI is doing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -39,7 +39,7 @@ final class SetupPrivacy {
 	/**
 	 * Add the exporter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $exporters Registered exporters.
 	 * @return array<string, mixed>
 	 */
@@ -56,7 +56,7 @@ final class SetupPrivacy {
 	/**
 	 * Add the eraser.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $erasers Registered erasers.
 	 * @return array<string, mixed>
 	 */
@@ -73,7 +73,7 @@ final class SetupPrivacy {
 	/**
 	 * Export the set-up if it touches an email address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $email Email address.
 	 * @return array{data: array<int, array<string, mixed>>, done: bool}
 	 */
@@ -149,7 +149,7 @@ final class SetupPrivacy {
 	/**
 	 * Erase the set-up if it touches an email address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $email Email address.
 	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}
 	 */
@@ -197,7 +197,7 @@ final class SetupPrivacy {
 	/**
 	 * Drop a person's set-up with their account.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int|string $user_id The person being deleted.
 	 * @return void
 	 */

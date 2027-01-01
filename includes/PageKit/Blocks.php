@@ -36,28 +36,28 @@ final class Blocks {
 	/**
 	 * Spacer height that keeps a tile picture in view on a phone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const TILE_SPACER = '15rem';
 
 	/**
 	 * Overlay colour of picture tiles, which TILE_GRADIENT writes out too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const TILE_OVERLAY = '#111111';
 
 	/**
 	 * Gradient that shades the words area of a picture tile.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const TILE_GRADIENT = 'linear-gradient(180deg,#11111100 0rem,#111111a6 4rem,#111111e6 100%)';
 
 	/**
 	 * Minimum height percentage for a picture tile cover block.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const TILE_MIN_HEIGHT = 100;
 
@@ -370,7 +370,7 @@ final class Blocks {
 	 * A box inside a section: a single column. Themes without theme.json pad inside every group,
 	 * which squeezes the words on a phone when boxes sit in boxes, and they do not pad columns.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $inner   Inner blocks.
 	 * @param array<string, mixed> $options Settings of the column, see columns(). `padding` is one value, or
 	 *                                      top, right, bottom, left.
@@ -419,7 +419,7 @@ final class Blocks {
 	/**
 	 * One column of a row.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $inner   Inner blocks.
 	 * @param string               $valign  'center', 'top', 'bottom' or ''.
 	 * @param array<string, mixed> $options See columns(). When `padding` is set, it must be a scalar (applied to
@@ -598,7 +598,7 @@ final class Blocks {
 	/**
 	 * The length of the longest word a reader sees in some table cells.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $cells Cell markup.
 	 * @return int
 	 */
@@ -611,7 +611,7 @@ final class Blocks {
 	/**
 	 * A shortcode, for a form that another plugin draws.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $shortcode The whole shortcode, built from checked parts only.
 	 * @return string
 	 */
@@ -678,7 +678,7 @@ final class Blocks {
 	 * The words bring their own shade, which grows with them, so that they stay readable on any
 	 * picture and the rest of it stays clear.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array{id: int, url: string, alt: string} $picture Escaped address and alt text.
 	 * @param string                                   $raw_alt Alt text before escaping, for the block's settings.
 	 * @param string                                   $raw_url Address before escaping, for the block's settings.
@@ -740,7 +740,7 @@ final class Blocks {
 	/**
 	 * Empty space.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $height Height.
 	 * @return string
 	 */
@@ -752,7 +752,7 @@ final class Blocks {
 	 * A picture's description for picture_tile(). That block keeps it in its settings, where a save
 	 * filter rewrites these characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $alt Plain text.
 	 * @return string
 	 */

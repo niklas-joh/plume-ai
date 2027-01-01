@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The whole state of the set-up as the signed-in person may see it. The screen is built from this
  * and nothing else. It never holds the sections of a page, nor a page as a document.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SetupState {
 
@@ -38,7 +38,7 @@ final class SetupState {
 	 * `owner_name`, `version`, `step`, `can.restart`, and what was published: `record`, `can.undo`
 	 * and what the screen needs to show the live site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>|null                              $setup   As stored. Null when there is none.
 	 * @param array{code: string, message: string, url: string}|null $refusal Why the request just made did not go through.
 	 *                                                                             Otherwise the standing reason, if any.

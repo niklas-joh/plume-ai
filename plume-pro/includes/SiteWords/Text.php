@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A map is a list of `[plain at, plain length, raw at, raw length, atomic]`. An atomic chunk, such
  * as an entity, can only be replaced as a whole.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Text {
 
@@ -48,7 +48,7 @@ final class Text {
 	/**
 	 * Read saved content.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $raw As stored.
 	 * @return array{segments: array<int, array<string, mixed>>, attributes: array<int, array<string, mixed>>, comments: array<int, array<string, mixed>>}|null
 	 *         Null when it cannot be read, which is never the same as holding nothing.
@@ -99,7 +99,7 @@ final class Text {
 	/**
 	 * Decode a piece of stored text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $raw  Text or an attribute's value, as stored.
 	 * @param int    $base Where it starts in the whole string.
 	 * @return array{plain: string, map: array<int, array{int, int, int, int, bool}>}
@@ -132,7 +132,7 @@ final class Text {
 	/**
 	 * Where a piece of the plain text is stored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{int, int, int, int, bool}> $map    From decode() or a segment.
 	 * @param int                                         $at     Start in the plain text.
 	 * @param int                                         $length Length in the plain text.

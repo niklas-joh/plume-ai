@@ -49,21 +49,21 @@ final class ThemeColours {
 	/**
 	 * Contrast with the page below which a colour is a light tint of it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const TINT = 1.25;
 
 	/**
 	 * Contrast with the page that a chosen brand colour needs, so that its buttons can be seen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const DISTINCT = 3.0;
 
 	/**
 	 * Most colours a design is offered.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_CHOICES = 12;
 
@@ -128,7 +128,7 @@ final class ThemeColours {
 	/**
 	 * Whether the theme draws its pages light on dark.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function dark(): bool {
@@ -139,7 +139,7 @@ final class ThemeColours {
 	 * The colours a design can be given: the theme's own brand colour, and every theme colour that
 	 * stands out from the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{own: string, colours: array<int, array{slug: string, name: string, hex: string}>}
 	 *         `own` and each `hex` are `#rrggbb`.
 	 */
@@ -167,7 +167,7 @@ final class ThemeColours {
 	/**
 	 * A background as it looks on the page, a see-through one blended over it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string|null $slug  Theme colour name, as in a block's backgroundColor.
 	 * @param mixed       $value Otherwise the colour as written in the block.
 	 * @param string      $page  The page's colour, as `#rrggbb`.
@@ -186,7 +186,7 @@ final class ThemeColours {
 	/**
 	 * A see-through `#rrggbbaa` or `rgba()` colour over the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed  $value The colour.
 	 * @param string $page  The page's colour, as `#rrggbb`.
 	 * @return string|null Null for anything else.
@@ -284,7 +284,7 @@ final class ThemeColours {
 	 * The four tones with no dark background among them. A dark theme's page colour becomes the
 	 * colour of the words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array{hex: string} $accent The brand colour.
 	 * @return array<string, array<string, array>>
 	 */

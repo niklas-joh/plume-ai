@@ -182,7 +182,7 @@ final class ScheduledPosts {
 	 * Runs check() first, so the person must be able to schedule it. The text is saved as create() saves it,
 	 * filtered with wp_kses_post() whatever the person may post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string,mixed> $post    As for check().
 	 * @param string              $date    As for check().
 	 * @param int                 $user_id The person the draft is created by.

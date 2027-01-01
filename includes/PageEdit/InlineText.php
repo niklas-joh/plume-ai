@@ -43,7 +43,7 @@ final class InlineText {
 	 * A link in the marks: its words and its address. Public so that what is checked before
 	 * saving finds the same links that are drawn.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const LINK_PATTERN = '\[((?:\\\\.|[^\[\]\\\\])+)\]\(((?:\\\\.|[^()\\\\\s]|\((?:\\\\.|[^()\\\\\s])*\))+)\)';
 

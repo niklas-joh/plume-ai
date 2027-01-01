@@ -26,14 +26,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Prices, years and hours are left to the rule against inventing, because no pattern can tell
  * them apart from other figures. Nothing is saved or sent.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WrittenWords {
 
 	/**
 	 * How a link to another page of the set is written, before it has an address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const PAGE = '/plume-page-';
 
@@ -128,7 +128,7 @@ final class WrittenWords {
 	/**
 	 * What is wrong with a section list, said so that the model can correct it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int|string, mixed> $sections Sections as the model sent them.
 	 * @param array<string, mixed>     $links    Keyed by the names of the pages that may be linked.
 	 * @param string                   $known    What the person typed.
@@ -146,7 +146,7 @@ final class WrittenWords {
 	 * contact detail becomes a placeholder for the person to fill in. A call to action left
 	 * without a button becomes a text section, or is left out when it has only a title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int|string, mixed> $sections Sections as the model sent them.
 	 * @param array<string, mixed>     $links    Keyed by the names of the pages that may be linked.
 	 * @param string|null              $known    What the person typed. Null when the words have been judged already
@@ -167,7 +167,7 @@ final class WrittenWords {
 	 * Words without the addresses and numbers to dial written in them. Hours, short forms, names
 	 * such as "Node.js" and amounts stay, as in what a page may hold.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text Words.
 	 * @return string
 	 */
@@ -196,7 +196,7 @@ final class WrittenWords {
 	 * A list is taken apart at commas and line ends, and each part must stand there. An email address,
 	 * phone number or web address in the answer must besides be one that is in the words as a whole.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $answer What the AI says it found.
 	 * @param string $words  The page's words.
 	 * @return bool
@@ -228,7 +228,7 @@ final class WrittenWords {
 	 * The figures in written sections that are neither on the old page nor typed, for the person to
 	 * check. A link's address is not words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int|string, mixed> $sections Sections.
 	 * @param string                   $known    The old page's words and what the person typed.
 	 * @return string[] Each figure once, as written.
@@ -507,7 +507,7 @@ final class WrittenWords {
 	 * A date, a price or opening hours is not a number to dial, and nor is a bare run of digits, so
 	 * that a product code does not pass for one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text Words as a visitor reads them.
 	 * @return array{email: string[], phone: string[]}
 	 */
@@ -664,7 +664,7 @@ final class WrittenWords {
 	/**
 	 * The words in brackets that mend() puts where it takes a detail out.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	public static function placeholders(): array {

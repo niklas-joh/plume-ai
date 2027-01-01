@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * may depend on what is there and how many there are, but never on how long the words are: a page
  * is recognised by drawing it again with other words in it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 abstract class AbstractLook extends SectionKit {
 
@@ -226,7 +226,7 @@ abstract class AbstractLook extends SectionKit {
 	 * The sizes and colours a layout of an add-on uses.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s Checked section.
 	 * @return array<string, mixed>
 	 */
@@ -256,7 +256,7 @@ abstract class AbstractLook extends SectionKit {
 	 * How a layout of an add-on draws a card.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s        Checked section.
 	 * @param bool                 $featured Whether it stands out.
 	 * @return array<string, mixed>
@@ -279,7 +279,7 @@ abstract class AbstractLook extends SectionKit {
 	 * The section block around a layout of an add-on.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s      Checked section.
 	 * @param string               $inner  Blocks.
 	 * @param string|null          $before Tone of the section above, not used.
@@ -295,7 +295,7 @@ abstract class AbstractLook extends SectionKit {
 	 * A height for a picture: a share of the screen's, and less on a phone or in a preview, whose
 	 * frame is as tall as the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $share Percentage of the screen's height.
 	 * @return string
 	 */
@@ -307,7 +307,7 @@ abstract class AbstractLook extends SectionKit {
 	 * A section's name, with its words under it unless they go elsewhere.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s     Checked section.
 	 * @param int                  $level Heading level.
 	 * @param string               $tone  Tone behind it.
@@ -324,7 +324,7 @@ abstract class AbstractLook extends SectionKit {
 	 * The colour of a heading.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $tone Tone behind it.
 	 * @return array<string, string>|null Null for the theme's own.
 	 */
@@ -336,7 +336,7 @@ abstract class AbstractLook extends SectionKit {
 	 * A picture as wide as its column.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>|null $picture Checked picture.
 	 * @param string                    $ratio   Shape.
 	 * @return string '' without a picture.
@@ -350,7 +350,7 @@ abstract class AbstractLook extends SectionKit {
 	 * A picture that fills its place, with words on it or none.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $picture Checked picture.
 	 * @param string               $words   Blocks on it, in white, or '' for none.
 	 * @param string               $radius  Corner radius, or '' for square corners.
@@ -367,7 +367,7 @@ abstract class AbstractLook extends SectionKit {
 	 * Rows with a line between them.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $rows  Blocks of each row.
 	 * @param string   $line  Hex of the line.
 	 * @param bool     $first Whether the first has one above it too.
@@ -391,7 +391,7 @@ abstract class AbstractLook extends SectionKit {
 	 * Columns of set widths. One with nothing in it leaves its room to the others; ' ' keeps it empty.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $cells  Blocks of each column.
 	 * @param int[]    $widths Width of each in percent, 100 together.
 	 * @param string   $valign How they sit against each other.
@@ -410,7 +410,7 @@ abstract class AbstractLook extends SectionKit {
 	 * One line or paragraph, or nothing when it is empty.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $html  Escaped or converted text.
 	 * @param string $size  Font size, or '' for the theme's.
 	 * @param string $align 'center', or '' for none.
@@ -436,7 +436,7 @@ abstract class AbstractLook extends SectionKit {
 	 * Sizes that grow with the screen are for large letters, where the theme's margins would be large too.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text  Plain text.
 	 * @param string $size  Font size.
 	 * @param string $align 'center', or '' for none.

@@ -152,7 +152,7 @@ class PostWriter {
 	/**
 	 * What a body would be once saved, so a review can show exactly that.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string      $given   Body as written by the model.
 	 * @param string|null $current What the post holds now, for a change to a post; null for a new one.
 	 * @return string Content as create() or update() would store it.
@@ -170,12 +170,12 @@ class PostWriter {
 	 *                     protected meta keys are rejected by default.
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`; it needs the
 	 *                     publish capability and is refused for a post that is already live.
-	 * @since NEXT_VERSION Parts of the body the post already holds are stored as they are.
+	 * @since 2.8.0 Parts of the body the post already holds are stored as they are.
 	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @since 2.6.0 Refuses a post whose type the site does not allow.
 	 * @since 2.7.0 Saves a revision first, and refuses a new body for a designed page.
-	 * @since NEXT_VERSION The result carries `revisions` when WordPress kept both sides of the change.
+	 * @since 2.8.0 The result carries `revisions` when WordPress kept both sides of the change.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true, 'skipped_fields', 'revisions'?] on success; ['error' => string] on failure.

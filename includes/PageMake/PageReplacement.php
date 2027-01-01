@@ -26,14 +26,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * was, of the new content and of each setting as it will be left. A request that dies half way can
  * then be finished or undone, and nothing but what replace() found can be written back.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageReplacement {
 
 	/**
 	 * Why this person may not give this page a new version.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return \WP_Post|array{code: string, message: string} The page when they may.
 	 */
@@ -70,7 +70,7 @@ final class PageReplacement {
 	 * Why the words of a page may not be taken, whether or not it may be written over: the person
 	 * may not edit it, or it is not a public page of the WordPress editor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return \WP_Post|array{code: string, message: string} The page when they may.
 	 */
@@ -86,7 +86,7 @@ final class PageReplacement {
 	/**
 	 * The refusal for somebody else's lock or unsaved work.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return array{code: string, message: string}|null
 	 */
@@ -104,7 +104,7 @@ final class PageReplacement {
 	/**
 	 * The refusal for a page that is not as it was when it was read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string}
 	 */
 	public static function changed(): array {
@@ -114,7 +114,7 @@ final class PageReplacement {
 	/**
 	 * Pages::may_replace().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                       $post_id Page.
 	 * @param array<string, mixed>      $page    As for Pages::may_replace().
 	 * @param array<string, mixed>|null $drawn   The page drawn from it, or null when it cannot be.
@@ -132,7 +132,7 @@ final class PageReplacement {
 	/**
 	 * Pages::replace().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                       $post_id Page.
 	 * @param array<string, mixed>      $page    As for Pages::may_replace().
 	 * @param array<string, mixed>|null $drawn   The page drawn from it, or null when it cannot be.
@@ -207,7 +207,7 @@ final class PageReplacement {
 	/**
 	 * Pages::put_back().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $post_id Page.
 	 * @param array<string, mixed> $before  From may_replace().
 	 * @return array{url: string, hash: string}|array{code: string, message: string, kept?: bool}

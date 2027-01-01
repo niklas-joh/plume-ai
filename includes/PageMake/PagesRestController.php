@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reading a card never makes or changes anything. Making a page and changing its design are POSTs
  * from the person's own click, which carry only the list's ID and the design they picked.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PagesRestController {
 
 	/**
 	 * Register the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public function register_routes(): void {
@@ -115,7 +115,7 @@ final class PagesRestController {
 	/**
 	 * Close the line about Plume Pro under a page's card, for good.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_REST_Response
 	 */
 	public function close_hint(): \WP_REST_Response {
@@ -151,7 +151,7 @@ final class PagesRestController {
 	/**
 	 * What the card shows.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -197,7 +197,7 @@ final class PagesRestController {
 	/**
 	 * Make the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -210,7 +210,7 @@ final class PagesRestController {
 	/**
 	 * Draw a made page in another design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -250,7 +250,7 @@ final class PagesRestController {
 	/**
 	 * Have the AI design a kept page, and answer with its card.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -279,7 +279,7 @@ final class PagesRestController {
 	/**
 	 * What every answer about a kept page starts with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $id     List ID.
 	 * @param array<string, mixed> $lookup The list.
 	 * @return array{id: string, title: string, sections: int}
@@ -295,7 +295,7 @@ final class PagesRestController {
 	/**
 	 * The card of a page already made, with its design while that can still be changed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $id     List ID.
 	 * @param array<string, mixed> $lookup The list.
 	 * @return \WP_REST_Response|\WP_Error

@@ -69,7 +69,7 @@ final class StepResult {
 	 * Queue another step, keeping this state.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Added $delay.
+	 * @since 2.8.0 Added $delay.
 	 * @param array<string,mixed> $state Plain data, stored as JSON.
 	 * @param int                 $delay Seconds to leave it before the step runs. Unlike wait(), it counts as a step.
 	 * @return self

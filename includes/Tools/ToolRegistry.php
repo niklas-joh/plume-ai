@@ -71,7 +71,7 @@ class ToolRegistry {
 	/**
 	 * Reason code: a page tool, where this person cannot make pages from chat.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	public const UNAVAILABLE_PAGES = 'pages_unavailable';
@@ -90,7 +90,7 @@ class ToolRegistry {
 	 * require these, and the schema the model reads still lists them as required.
 	 *
 	 * @since 2.5.0 Moved from ToolGate.
-	 * @since NEXT_VERSION Adds `for_edit`, `base_version` and `new_title`.
+	 * @since 2.8.0 Adds `for_edit`, `base_version` and `new_title`.
 	 * @var string[]
 	 */
 	public const ADVISORY_ARGUMENTS = [ 'analysis', 'for_edit', 'base_version', 'new_title' ];

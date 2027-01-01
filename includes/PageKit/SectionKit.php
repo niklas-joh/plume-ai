@@ -30,7 +30,7 @@ class SectionKit {
 	/**
 	 * The looks a page can be drawn in. The first is this class's own.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const LOOKS = [ 'clear', 'magazine', 'mosaic', 'showcase', 'sidebar', 'poster' ];
 
@@ -38,7 +38,7 @@ class SectionKit {
 	 * Section types whose layouts from an add-on this look draws, or null for every type. In any
 	 * other the section keeps the name of its layout, and has it again in a look that draws it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string[]|null
 	 */
 	protected const LAYOUTS = null;
@@ -46,7 +46,7 @@ class SectionKit {
 	/**
 	 * What this design is called, for an add-on that draws a layout by design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	protected const NAME = 'clear';
 
@@ -54,7 +54,7 @@ class SectionKit {
 	 * Whether the look also draws any section in a layout made for it, one whose name starts with v2-.
 	 * The looks that came after those names leave them out for good, as pages may hold them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	protected const TAKES_V2 = false;
 
@@ -62,7 +62,7 @@ class SectionKit {
 	 * In place of a look, for a section added to a page made by hand: drawn as the first
 	 * look, but with the theme's writing width and text sizes, to sit with what is there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const AS_PAGE = 'page';
 
@@ -99,7 +99,7 @@ class SectionKit {
 	/**
 	 * Space between cards, the same as between their rows so that they sit evenly on a phone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	protected const CARD_GAP = '1.5rem';
 
@@ -120,7 +120,7 @@ class SectionKit {
 	/**
 	 * Set up a kit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param bool                  $as_page Whether to take the page's width and text sizes, as AS_PAGE does.
 	 * @param array<string, string> $design  A design's adjustments. None draws the look as it is.
 	 */
@@ -131,7 +131,7 @@ class SectionKit {
 	/**
 	 * The kit that draws a look.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                $look   One of LOOKS, or AS_PAGE. Anything else gives the first look.
 	 * @param array<string, string> $design Adjustments to the look, as DesignSettings::clean() leaves them.
 	 * @return SectionKit
@@ -154,7 +154,7 @@ class SectionKit {
 	/**
 	 * The same kit drawing with colours read earlier, such as those a page was made with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array<string, array>> $surfaces As ThemeColours::surfaces() gave them.
 	 * @return static
 	 */
@@ -168,7 +168,7 @@ class SectionKit {
 	/**
 	 * The theme's colours, with the design's colour as the brand colour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, array<string, array>>
 	 */
 	public function surfaces(): array {
@@ -178,7 +178,7 @@ class SectionKit {
 	/**
 	 * Space around a section, tighter or wider where the design asks for that.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $size The look's own space.
 	 * @return string
 	 */
@@ -195,7 +195,7 @@ class SectionKit {
 	/**
 	 * The corner radius of a picture, card or panel.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $own The look's own radius, or '' for none.
 	 * @return string '' for square corners.
 	 */
@@ -308,7 +308,7 @@ class SectionKit {
 	/**
 	 * Draw a section in this kit's look.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s      A checked section.
 	 * @param int                  $level  Level of the section's own heading.
 	 * @param string|null          $before Tone of the section above.
@@ -341,7 +341,7 @@ class SectionKit {
 		/**
 		 * The blocks of a section in a layout of an add-on's own.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param mixed         $inner   '' for Plume's own layout.
 		 * @param string        $variant Name of the layout.
 		 * @param SectionCanvas $canvas  The section's parts, drawn in the page's design.
@@ -356,7 +356,7 @@ class SectionKit {
 	 * Whether every section that names a layout can still be drawn in it. Not so once the
 	 * add-on that drew it has gone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, mixed> $sections Sections as they are kept.
 	 * @return bool
 	 */
@@ -376,7 +376,7 @@ class SectionKit {
 	 * section, and its shapes.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s Checked section.
 	 * @return array<string, mixed>
 	 */
@@ -407,7 +407,7 @@ class SectionKit {
 	 * Columns in a layout of an add-on.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s      Checked section.
 	 * @param string[]             $cells  Blocks of each column.
 	 * @param string[]             $widths Width of each, or none for equal ones.
@@ -432,7 +432,7 @@ class SectionKit {
 	 * A card of this look inside a layout.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s        Checked section.
 	 * @param bool                 $featured Whether it stands out.
 	 * @return array{options: array<string, mixed>, surface: array<string, mixed>, ink: array<string, string>|null}
@@ -457,7 +457,7 @@ class SectionKit {
 	 * The section block around a layout.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s      A checked section.
 	 * @param string               $inner  The layout's blocks.
 	 * @param string|null          $before Tone of the section above.
@@ -611,7 +611,7 @@ class SectionKit {
 	 * with what is already there. A theme that states no width keeps the kit's, as the words
 	 * would otherwise run across the whole screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $width One of the kit's widths.
 	 * @return string
 	 */
@@ -629,7 +629,7 @@ class SectionKit {
 	 * of the page is left to add it to a page made by hand, so that the words start where
 	 * the rest of the page's do.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string|null Null to write none.
 	 */
 	private function side(): ?string {
@@ -643,7 +643,7 @@ class SectionKit {
 	 * From WordPress 7.0 a block with a pattern name has its layout locked, while words, buttons
 	 * and tables stay editable. The name of the pattern does not have to be registered.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $type Section type.
 	 * @return array{name: string, patternName: string}
 	 */
@@ -748,7 +748,7 @@ class SectionKit {
 	/**
 	 * The colours of words and buttons on a dimmed picture.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>
 	 */
 	protected static function on_picture(): array {
@@ -784,7 +784,7 @@ class SectionKit {
 	/**
 	 * A picture and words in columns of set widths, the picture on the side the section asks for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s       Checked section.
 	 * @param string               $picture The picture block.
 	 * @param string               $words   Inner blocks of the text column.
@@ -1114,7 +1114,7 @@ class SectionKit {
 	/**
 	 * The questions of a section, each opening to its answer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s Checked section.
 	 * @return string
 	 */
@@ -1130,7 +1130,7 @@ class SectionKit {
 	/**
 	 * The rows of a facts table.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $s Checked section.
 	 * @return array<int, array{label: string, value: string}>
 	 */
@@ -1147,7 +1147,7 @@ class SectionKit {
 	/**
 	 * A row of buttons in the colours of what they sit on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{label: string, link: string}> $buttons Checked buttons.
 	 * @param array<string, mixed>                           $surface Colours behind them.
 	 * @param bool                                           $centred Whether the row is centred.

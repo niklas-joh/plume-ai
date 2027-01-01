@@ -54,7 +54,7 @@ final class RunEngine {
 	/**
 	 * Most steps a LongRun may ask for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const LONG_RUN_MAX_STEPS = 200;
 
@@ -586,7 +586,7 @@ final class RunEngine {
 	/**
 	 * Whether a skill looks through a whole site and proposes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $slug The skill.
 	 */
 	public static function is_long( string $slug ): bool {
@@ -596,7 +596,7 @@ final class RunEngine {
 	/**
 	 * Most steps a run of this skill may take.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $slug The skill.
 	 */
 	private static function cap_for( string $slug ): int {

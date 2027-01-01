@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * re-encode a setting in a block nobody asked to change. Only bytes already stored in the
  * same post are ever treated that way.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PostBlocks {
 
 	/**
 	 * Most bytes of numbered blocks one read for an edit returns.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var int
 	 */
 	public const MAX_BYTES = 40000;
@@ -40,7 +40,7 @@ final class PostBlocks {
 	 * A double bracket or brace and "keep", or a single bracket, "keep" and a number, so that
 	 * text such as "[Keep reading]" is not one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	private const LOOKS_LIKE_KEEP = '/(?:\\[\\[|\\{\\{)\\s*keep|[\\[{<]\\s*keep[\\s:_#-]*(?:blocks?[\\s:_#-]*)?\\d/i';
@@ -48,7 +48,7 @@ final class PostBlocks {
 	/**
 	 * Build the splitter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param ContentNormaliser $normaliser Converts new loose text in an answer to blocks.
 	 */
 	public function __construct(
@@ -61,7 +61,7 @@ final class PostBlocks {
 	 * Only one window is returned, with no paging, so an edit cannot pull a whole long post
 	 * into the conversation. What is not shown has to be kept, see rebuild().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $post_content Stored content.
 	 * @return array{content: string}|array{error: string} The error is given when not even the first block fits.
 	 */
@@ -91,7 +91,7 @@ final class PostBlocks {
 	 *
 	 * An answer with no keep line, heading line or block comment is returned as written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $answer       What the model wrote.
 	 * @param string $post_content The content it read.
 	 * @return array{content: string}|array{error: string}
@@ -186,7 +186,7 @@ final class PostBlocks {
 	/**
 	 * Whether text closes every block it opens. A void block needs no closer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text Text between keep lines.
 	 * @return bool
 	 */
@@ -199,7 +199,7 @@ final class PostBlocks {
 	/**
 	 * What makes two blocks the same: the way core would write them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $html One block.
 	 * @return string
 	 */
@@ -214,7 +214,7 @@ final class PostBlocks {
 	 * two core parsers would cut differently (an unclosed block, for example) comes back
 	 * as one part, so it is never cut apart.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Post content.
 	 * @return array<int, array{name: string|null, html: string}> `name` is null for loose text.
 	 */
@@ -280,7 +280,7 @@ final class PostBlocks {
 	/**
 	 * The parts that get a number: blank text between blocks does not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Post content.
 	 * @return string[] Stored bytes of each, in order.
 	 */
@@ -296,7 +296,7 @@ final class PostBlocks {
 	/**
 	 * The numbered blocks that fit in one read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $blocks Stored blocks.
 	 * @return string[] Each with its heading line.
 	 */
@@ -320,7 +320,7 @@ final class PostBlocks {
 	 * A heading line copied from the reading is understood: with text under it, that text is
 	 * the new block; with nothing under it, the block is kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $answer What the model wrote.
 	 * @return array<int, array{text: string}|array{from: int, to: int}>
 	 */
@@ -381,7 +381,7 @@ final class PostBlocks {
 	/**
 	 * The number to name when a keep line points outside the post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $from  First block asked for.
 	 * @param int $to    Last block asked for.
 	 * @param int $total Blocks in the post.

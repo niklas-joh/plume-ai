@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Shown after a change to one post or page that swapped a contact detail. It searches nothing and
  * names no place: Plume Pro does that.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ContactHint {
 
@@ -48,7 +48,7 @@ final class ContactHint {
 	/**
 	 * Register the route that closes the line.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public function register_routes(): void {
@@ -66,7 +66,7 @@ final class ContactHint {
 	 * Where the line leads. Not shown while changes are switched off, or while a published page is
 	 * made with a page builder, as Plume Pro can only list such a page for the person to change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string '' when the line is not shown.
 	 */
 	public static function url(): string {

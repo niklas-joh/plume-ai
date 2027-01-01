@@ -45,7 +45,7 @@ final class LicencePanel {
 	/**
 	 * The Account page of Plume Pro (its Licensing\Freemius::ACCOUNT_PAGE), which only opens once a licence is active.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const PRO_ACCOUNT_SLUG = 'plume-pro-account';
 
@@ -56,7 +56,7 @@ final class LicencePanel {
 	 * that it is the account page, where the licence is renewed or changed.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION The button says which of the two pages it opens.
+	 * @since 2.8.0 The button says which of the two pages it opens.
 	 * @return void
 	 */
 	public static function render(): void {

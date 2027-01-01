@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Draws a page like the front of a paper: every section under a line with its name in the
  * middle, one lead story with smaller ones beside it, and lines between the columns.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class MagazineLook extends AbstractLook {
 

@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Turning what a link says into the address a visitor would open, and saying which are never asked.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Address {
 
@@ -32,7 +32,7 @@ final class Address {
 	/**
 	 * The full address a link leads to, without its fragment, or '' for one the check leaves alone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $link The link as written, not HTML encoded.
 	 * @param string $base The address of the page it is on.
@@ -72,7 +72,7 @@ final class Address {
 	/**
 	 * Whether an address is one a check never opens.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url A full address.
 	 */
@@ -97,7 +97,7 @@ final class Address {
 	/**
 	 * Whether an address is on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url A full address.
 	 */
@@ -110,7 +110,7 @@ final class Address {
 	/**
 	 * Host and port, with the port a scheme implies left out so http and https count as one site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url A full address.
 	 */

@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A reason against is `{code, message, url}`. The codes are those of Plume's Content, and besides
  * them `licence` and `switched_off`. Putting a change back stays available whatever the reason.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SiteWords {
 
@@ -39,7 +39,7 @@ final class SiteWords {
 	 * Hook the routes, the preview, the screen and the chat tool. Call once Plume AI has loaded and
 	 * offers 'content.words'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -53,7 +53,7 @@ final class SiteWords {
 	 * Replace the licence check. For tests only.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param callable|null $check Returns whether the licence is paid and active. Null restores Freemius's.
 	 * @return void
 	 */
@@ -64,7 +64,7 @@ final class SiteWords {
 	/**
 	 * Whether the feature is switched on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function enabled(): bool {
@@ -74,7 +74,7 @@ final class SiteWords {
 		 * Return false to switch off the chat tool, the home card and new changes. Putting a change
 		 * back stays.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $enabled Default true.
 		 */
 		return (bool) \apply_filters( 'plume_pro_site_words_enabled', true );
@@ -83,7 +83,7 @@ final class SiteWords {
 	/**
 	 * Whether the Plume Pro licence is paid and active.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function licensed(): bool {
@@ -93,7 +93,7 @@ final class SiteWords {
 	/**
 	 * Whether this person may change words across the site: an editor or an administrator.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function may_use(): bool {
@@ -104,7 +104,7 @@ final class SiteWords {
 	/**
 	 * Why nothing new can be looked for or changed now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string, url: string}|null Null when it can.
 	 */
 	public static function blocked(): ?array {
@@ -131,7 +131,7 @@ final class SiteWords {
 	/**
 	 * Address of the screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function url(): string {
@@ -141,7 +141,7 @@ final class SiteWords {
 	/**
 	 * The card for the chat home, while a change is open.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{title: string, text: string, url: string}|null
 	 */
 	public static function card(): ?array {
@@ -156,7 +156,7 @@ final class SiteWords {
 	/**
 	 * The row on the chat home that starts a change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<int, array{list: string, label: string, text: string}>
 	 */
 	public static function starters(): array {

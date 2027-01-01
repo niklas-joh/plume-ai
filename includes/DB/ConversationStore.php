@@ -261,7 +261,7 @@ class ConversationStore {
 	 * A chat belongs to the first post it was about, so a later post never moves it. The
 	 * user id is in the WHERE clause, so someone else's chat is never linked or moved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $conversation_id The conversation record ID.
 	 * @param int $user_id         The person whose chat it is.
 	 * @param int $post_id         A post they may read, or one Plume wrote for them; 0 for none.
@@ -285,7 +285,7 @@ class ConversationStore {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Accepts $post_id to list only that post's conversations.
-	 * @since NEXT_VERSION Newest means last used, see note_activity().
+	 * @since 2.8.0 Newest means last used, see note_activity().
 	 * @param int $user_id WordPress user ID.
 	 * @param int $limit   Maximum rows to return; defaults to 50.
 	 * @param int $post_id Only conversations about this post; 0 lists all.
@@ -317,7 +317,7 @@ class ConversationStore {
 	/**
 	 * One page of the ids of every conversation a user owns, oldest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id WordPress user ID.
 	 * @param int $limit   Maximum ids to return.
 	 * @param int $offset  Rows to skip.
@@ -360,7 +360,7 @@ class ConversationStore {
 	 * foreign-key relationship (no DB constraint enforces this ordering).
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Returns whether it worked.
+	 * @since 2.8.0 Returns whether it worked.
 	 * @param int $conversation_id The conversation record ID.
 	 * @return bool False when the database refused.
 	 */

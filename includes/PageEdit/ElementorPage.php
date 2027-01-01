@@ -20,21 +20,21 @@ use Plume\Tools\ToolRegistry;
 /**
  * Pages only: headers, footers and pop-ups show on many pages and are left alone.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ElementorPage {
 
 	/**
 	 * Oldest Elementor supported.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MIN_VERSION = '3.31';
 
 	/**
 	 * Whether changing Elementor pages is switched on. Turning page editing off turns this off too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function is_on(): bool {
@@ -43,7 +43,7 @@ final class ElementorPage {
 		 *
 		 * On by default. Return false to leave those pages to Elementor alone.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $on Whether it is on. Default true.
 		 */
 		return PageEditing::is_on() && (bool) \apply_filters( 'plume_elementor_editing_enabled', true );
@@ -52,7 +52,7 @@ final class ElementorPage {
 	/**
 	 * Whether a post is a page made with Elementor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Post.
 	 * @return bool
 	 */
@@ -63,7 +63,7 @@ final class ElementorPage {
 	/**
 	 * Whether chat may offer to change this page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return bool
 	 */
@@ -74,7 +74,7 @@ final class ElementorPage {
 	/**
 	 * The page, when the current user may have Plume change it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return \WP_Post|\WP_Error
 	 */
@@ -109,7 +109,7 @@ final class ElementorPage {
 	/**
 	 * The page's elements as stored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page or copy.
 	 * @return array<mixed>
 	 */
@@ -122,7 +122,7 @@ final class ElementorPage {
 	/**
 	 * A hash of what a change is worked out from, to tell whether the page has moved on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page or copy.
 	 * @return string
 	 */
@@ -144,7 +144,7 @@ final class ElementorPage {
 	/**
 	 * Build a refusal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $code    Stable code.
 	 * @param string $message Message for the person.
 	 * @param int    $status  HTTP status.

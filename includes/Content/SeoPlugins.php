@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Ask at the time of use, not while plugins load: the answer depends on which have loaded.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SeoPlugins {
 
@@ -26,14 +26,14 @@ final class SeoPlugins {
 	 * A plugin that prints SEO tags and that Plume cannot write to: one Jetpack names as
 	 * the reason it prints none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const OTHER = 'other';
 
 	/**
 	 * Meta keys of the title and description Plume prints itself when nothing else does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const OWN_KEYS = [
 		'meta_title'     => '_plume_seo_title',
@@ -45,21 +45,21 @@ final class SeoPlugins {
 	 * nothing anyone else wrote, can be taken away again. Removed by `uninstall.php`, which
 	 * cannot load this class, so keep the literal there the same.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const ADDED_KEY = '_plume_seo_added';
 
 	/**
 	 * Meta key of the one array Slim SEO keeps a post's SEO details in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const SLIM_SEO_KEY = 'slim_seo';
 
 	/**
 	 * What All in One SEO, Slim SEO and Squirrly call each field in their own records.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const RECORD_FIELDS = [
 		'meta_title'     => 'title',
@@ -69,7 +69,7 @@ final class SeoPlugins {
 	/**
 	 * Post types Squirrly hashes by ID alone (others get the type prepended).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const SQUIRRLY_STANDARD_TYPES = [ 'post', 'page', 'product', 'attachment', 'cartflows_step' ];
 
@@ -81,7 +81,7 @@ final class SeoPlugins {
 	 * Genesis theme share their keys. Squirrly reads its two only while its own record
 	 * holds nothing (see save_to_squirrly()). Slim SEO has no key per field.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const KEYS = [
 		'yoast'         => [
@@ -125,7 +125,7 @@ final class SeoPlugins {
 	 * down for another plugin. Squirrly counts only with its SEO METAs switch on, which it
 	 * is not until its set-up is done.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[] Keys of self::KEYS, 'slim-seo' and self::OTHER. Empty when nothing Plume knows of does.
 	 */
 	public static function active(): array {
@@ -156,7 +156,7 @@ final class SeoPlugins {
 	 * Use value() or has_value_sql() to tell whether a field is filled: Slim SEO and
 	 * Squirrly keep it elsewhere.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field 'meta_title' or 'og_description'.
 	 * @return string[] Empty when Slim SEO is the only one that keeps it.
 	 */
@@ -179,7 +179,7 @@ final class SeoPlugins {
 	/**
 	 * What the page shows for a field of a post, empty when nothing was saved for it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Post ID.
 	 * @param string $field   'meta_title' or 'og_description'.
 	 * @return string
@@ -200,7 +200,7 @@ final class SeoPlugins {
 	/**
 	 * The first non-empty meta value among the keys.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int      $post_id Post whose meta is read.
 	 * @param string[] $keys    Meta keys, tried in order.
 	 * @return string The first value found, or an empty string when none is set.
@@ -220,7 +220,7 @@ final class SeoPlugins {
 	 * An SQL condition that is true when the post `p` has a value for a field, the same
 	 * test as value() for posts and pages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field 'meta_title' or 'og_description'.
 	 * @return array{0: string, 1: array<int, int|string>} SQL with placeholders, and their values.
 	 */
@@ -262,7 +262,7 @@ final class SeoPlugins {
 	 * Plume used to save to Yoast SEO and Rank Math only, so the SEO screen offers what is
 	 * there for saving again. Nothing is printed from them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field 'meta_title' or 'og_description'.
 	 * @return string[]
 	 */
@@ -277,7 +277,7 @@ final class SeoPlugins {
 	 * Plume's own, so it still shows if every SEO plugin is removed, and the active plugin's.
 	 * Slim SEO and Squirrly are saved by save_to_slim_seo() and save_to_squirrly().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field 'meta_title' or 'og_description'.
 	 * @return string[]
 	 */
@@ -292,7 +292,7 @@ final class SeoPlugins {
 	/**
 	 * Every meta key saving a field may change, to check the user against before any is written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field 'meta_title' or 'og_description'.
 	 * @return string[]
 	 */
@@ -312,7 +312,7 @@ final class SeoPlugins {
 	/**
 	 * Every meta key a field can be read from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	public static function all_keys(): array {
@@ -330,7 +330,7 @@ final class SeoPlugins {
 	 *
 	 * The same capability its own editor asks for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function aioseo_allows(): bool {
@@ -348,7 +348,7 @@ final class SeoPlugins {
 	 *
 	 * Its savePost() is not used: before 4.9.8 it reset every setting it was not given.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $post_id Post ID.
 	 * @param array<string,string> $fields  'meta_title' and/or 'og_description', unslashed.
 	 * @return void
@@ -370,7 +370,7 @@ final class SeoPlugins {
 	/**
 	 * Save the title and description among Slim SEO's details of a post, keeping the rest.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $post_id Post ID.
 	 * @param array<string,string> $fields  'meta_title' and/or 'og_description', unslashed.
 	 * @return void
@@ -393,7 +393,7 @@ final class SeoPlugins {
 	 * apply. Its meta keys are written only where it has no such service: they stay behind
 	 * when the text is cleared in Squirrly, and would then be shown again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $post_id Post ID.
 	 * @param array<string,string> $fields  'meta_title' and/or 'og_description', unslashed.
 	 * @return string[] The fields that did not reach the page.
@@ -428,7 +428,7 @@ final class SeoPlugins {
 	 * What a post's title or description says now, taking All in One SEO's own record first
 	 * where that plugin runs, because it draws the page from it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Post ID.
 	 * @param string $field   'meta_title' or 'og_description'.
 	 * @return string
@@ -443,7 +443,7 @@ final class SeoPlugins {
 	/**
 	 * The meta keys, in any plugin's name, that hold exactly this text for a field.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Post ID.
 	 * @param string $field   'meta_title' or 'og_description'.
 	 * @param string $text    Text.
@@ -466,7 +466,7 @@ final class SeoPlugins {
 	 * something else is touched and no new copy is made, so swapping back restores what was
 	 * there. The caller checks the person's rights on keys_holding() first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int      $post_id Post ID.
 	 * @param string   $field   'meta_title' or 'og_description'.
 	 * @param string   $from    Text kept now, not empty.
@@ -499,7 +499,7 @@ final class SeoPlugins {
 	/**
 	 * All in One SEO's record of a post, when that plugin runs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post ID.
 	 * @return object|null
 	 */
@@ -512,7 +512,7 @@ final class SeoPlugins {
 	/**
 	 * The fields under the names the plugins' own records use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string,string> $fields 'meta_title' and/or 'og_description'.
 	 * @return array<string,string> 'title' and/or 'description'.
 	 */
@@ -528,7 +528,7 @@ final class SeoPlugins {
 	/**
 	 * A title or description from Squirrly's record of a post, as plain text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Post ID.
 	 * @param string $name    'title' or 'description'.
 	 * @return string
@@ -555,7 +555,7 @@ final class SeoPlugins {
 	/**
 	 * Where a field holds nothing yet, so where a new text is to be written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Post ID.
 	 * @param string $field   'meta_title' or 'og_description'.
 	 * @return array{keys: string[], slim: bool, aioseo: bool, squirrly: bool}
@@ -578,7 +578,7 @@ final class SeoPlugins {
 	 * Write a text to the places empty_targets() named. The caller checks the person's rights on
 	 * guarded_keys() first, and reads the field back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                                                             $post_id Post ID.
 	 * @param string                                                          $field   'meta_title' or 'og_description'.
 	 * @param string                                                          $text    Text, unslashed, not empty.
@@ -604,7 +604,7 @@ final class SeoPlugins {
 	 * Take a text away again from the places it was written to, wherever they still hold exactly
 	 * it. The caller checks the person's rights first, and reads the field back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                                                             $post_id Post ID.
 	 * @param string                                                          $field   'meta_title' or 'og_description'.
 	 * @param string                                                          $text    Text that was written, not empty.
@@ -643,7 +643,7 @@ final class SeoPlugins {
 	/**
 	 * What was last written where nothing was kept, for one field of a post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Post ID.
 	 * @param string $field   'meta_title' or 'og_description'.
 	 * @return array{text: string, targets: array{keys: string[], slim: bool, aioseo: bool, squirrly: bool}}|null
@@ -657,7 +657,7 @@ final class SeoPlugins {
 	/**
 	 * Keep, or with null forget, what added() answers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                       $post_id Post ID.
 	 * @param string                    $field   'meta_title' or 'og_description'.
 	 * @param array<string, mixed>|null $entry   `text` and `targets`.

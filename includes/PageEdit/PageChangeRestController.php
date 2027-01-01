@@ -24,21 +24,21 @@ use Plume\Tools\ToolRegistry;
  * the page as it was before. Neither saves the page. `POST /page-changes/{id}/save` saves a
  * change the person was shown beside the chat, and `/discard` forgets it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageChangeRestController {
 
 	/**
 	 * Longest request, and longest earlier request or answer, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_REQUEST_LENGTH = 2000;
 
 	/**
 	 * Earlier requests sent along, so that "make it shorter" can be understood.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_HISTORY = 2;
 
@@ -48,7 +48,7 @@ final class PageChangeRestController {
 	 * The markup arguments have a type and no sanitiser, because a text sanitiser would
 	 * change the page. PageChangeRequest checks what WordPress would do on saving it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -162,7 +162,7 @@ final class PageChangeRestController {
 	/**
 	 * Ask for a change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -183,7 +183,7 @@ final class PageChangeRestController {
 	/**
 	 * Apply a change that was worked out from chat, once.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -214,7 +214,7 @@ final class PageChangeRestController {
 	/**
 	 * Apply a change that was worked out from chat to the saved page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -227,7 +227,7 @@ final class PageChangeRestController {
 	/**
 	 * Forget a change the person does not want.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -255,7 +255,7 @@ final class PageChangeRestController {
 	/**
 	 * The page as the editor holds it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return array{sections: string[], locked: int[], title: string, excerpt: string}
 	 */
@@ -271,7 +271,7 @@ final class PageChangeRestController {
 	/**
 	 * The request handler.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return PageChangeRequest
 	 */
 	private static function requests(): PageChangeRequest {
@@ -281,7 +281,7 @@ final class PageChangeRestController {
 	/**
 	 * The page as it was before Plume was last asked to change it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error `content` is null when there is nothing to put back.
 	 */
@@ -300,7 +300,7 @@ final class PageChangeRestController {
 	/**
 	 * The page rules.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return PageEditor
 	 */
 	private static function editor(): PageEditor {

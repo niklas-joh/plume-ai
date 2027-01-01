@@ -61,7 +61,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * limit, so a limit sized for a short reply runs out first and the reply arrives cut off.
 	 * It is a ceiling: the prompt decides how long the reply is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var int
 	 */
 	private const MIN_OUTPUT_TOKENS = 4096;
@@ -77,7 +77,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * The shape asked of the AI for the last image, '' when none was.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	private string $image_ratio = '';
@@ -87,7 +87,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * An unpinned instance refuses text.
 	 *
 	 * @since 2.7.0
-	 * @since NEXT_VERSION Text needs the pin.
+	 * @since 2.8.0 Text needs the pin.
 	 * @param string $only_provider Connector id. Text and pictures are refused without one.
 	 */
 	public function __construct( private readonly string $only_provider = '' ) {}
@@ -290,7 +290,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * The shape asked of the AI for the last image.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string '' when no shape was asked, so the AI chose its own.
 	 */
 	public function sent_image_ratio(): string {
@@ -307,7 +307,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * it, else the nearest of 3:2 and 2:3, else none; sent_image_ratio() says which.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Asks for the shape.
+	 * @since 2.8.0 Asks for the shape.
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options; only `aspect_ratio` is used.
 	 * @return GeneratedImage

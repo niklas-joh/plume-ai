@@ -53,7 +53,7 @@ final class PlanMyWeekSettings {
 	 * Option: '1' after a route that should cost Plume nothing reported a charge, until a person who saw the
 	 * warning plans again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CHARGED = 'plume_pro_plan_week_charged';
 
@@ -74,14 +74,14 @@ final class PlanMyWeekSettings {
 	/**
 	 * Option: the Unix time of the weekly plan the owner chose to skip, or 0.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const SKIPPED = 'plume_pro_plan_week_skipped';
 
 	/**
 	 * Option: '1' while the weekly plan is off because the owner paused it in Activity.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const HELD = 'plume_pro_plan_week_held';
 
@@ -248,7 +248,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Whether a warning about an unexpected charge is waiting for a person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function charged(): bool {
@@ -258,7 +258,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Raise or clear the warning about an unexpected charge.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param bool $charged Whether the warning waits.
 	 * @return void
 	 */
@@ -269,7 +269,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * The Unix time of the weekly plan being skipped, or 0. A time that has passed skips nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int
 	 */
 	public static function skipped(): int {
@@ -279,7 +279,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Skip the weekly plan due at this time, or clear the skip with 0.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $time Unix time.
 	 * @return void
 	 */
@@ -290,7 +290,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Whether the owner paused the weekly plan in Activity.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function held(): bool {
@@ -300,7 +300,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Remember, or forget, that the owner paused the weekly plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param bool $held Whether it is paused.
 	 * @return void
 	 */

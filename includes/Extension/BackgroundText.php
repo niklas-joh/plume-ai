@@ -273,7 +273,7 @@ final class BackgroundText {
 	 *
 	 * Capability: 'background.allowance'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function uses_allowance(): bool {

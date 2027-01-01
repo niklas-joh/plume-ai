@@ -182,7 +182,7 @@ final class Connection {
 	 * Bring the stored connection up to date: a site that had already registered stays
 	 * connected, and then how it writes is noted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function catch_up(): void {
@@ -196,7 +196,7 @@ final class Connection {
 	 * A visitor's page view does neither, and this would cost it several database queries.
 	 * Callers must register catch_up() separately on `rest_api_init` for REST requests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function catch_up_on_init(): void {

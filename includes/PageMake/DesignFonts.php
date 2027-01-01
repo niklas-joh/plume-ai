@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * on, as the Font Library screen does. The fonts are WordPress's own from then on, so a page keeps
  * them without Plume, and visitors never contact Google.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DesignFonts {
 
@@ -40,7 +40,7 @@ final class DesignFonts {
 	/**
 	 * Whether this person can have fonts added. The Font Library asks the same right.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id The person.
 	 * @return bool
 	 */
@@ -52,7 +52,7 @@ final class DesignFonts {
 	 * Whether a font could be added now: the list can be read and the fonts folder written to.
 	 * Asked before any credit is used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function ready(): bool {
@@ -64,7 +64,7 @@ final class DesignFonts {
 	/**
 	 * Add the named families, or find them where the site already has them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $names Role => family name, as the AI sent it.
 	 * @return array<string, string> Role => preset slug, for those the site now has.
 	 */

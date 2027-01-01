@@ -18,14 +18,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * WordPress's upgrader lock, for a feature that keeps its state in an option. Not reentrant.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class OptionLock {
 
 	/**
 	 * Seconds after which a lock left by a request that died is taken over.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const RELEASE = 300;
 
@@ -46,7 +46,7 @@ final class OptionLock {
 	/**
 	 * Do something while no other request holds a lock of the same name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string   $name Name of the lock. WordPress adds `.lock` to the option it makes.
 	 * @param callable $work What to do. Its result is returned.
 	 * @param bool     $wait Whether to wait for the lock, for work that must not be lost.
@@ -88,7 +88,7 @@ final class OptionLock {
 	 * Release one lock this request holds, or all of them.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $name Lock, or '' for all.
 	 * @return void
 	 */
@@ -104,7 +104,7 @@ final class OptionLock {
 	/**
 	 * Whether any request holds a lock now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $name Lock.
 	 * @return bool
 	 */
@@ -117,7 +117,7 @@ final class OptionLock {
 	/**
 	 * Drop what this request has cached about an option, so that the next read is the database's.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $option Option.
 	 * @return void
 	 */

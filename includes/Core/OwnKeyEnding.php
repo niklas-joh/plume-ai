@@ -40,7 +40,7 @@ final class OwnKeyEnding {
 	 * The month that version is planned to go out at the end of, as `YYYY-MM`. The notices read
 	 * it from here. Both readme files name the month too and must change with it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PLANNED_MONTH = '2027-01';
 
@@ -65,7 +65,7 @@ final class OwnKeyEnding {
 	 * User meta holding the kind of notice an administrator dismissed, with the month it named.
 	 *
 	 * @since 2.7.0
-	 * @since NEXT_VERSION The month is part of the value.
+	 * @since 2.8.0 The month is part of the value.
 	 */
 	public const DISMISSED_META = 'plume_own_key_notice';
 

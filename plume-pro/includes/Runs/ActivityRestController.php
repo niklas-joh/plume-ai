@@ -39,7 +39,7 @@ final class ActivityRestController {
 	/**
 	 * Namespace of the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	public const API_NAMESPACE = 'plume-pro/v1';
@@ -126,7 +126,7 @@ final class ActivityRestController {
 	/**
 	 * Whether the person may see Activity.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|WP_Error
 	 */
 	public static function check_permission(): bool|WP_Error {
@@ -142,7 +142,7 @@ final class ActivityRestController {
 	/**
 	 * Whether the person may work the weekly plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|WP_Error
 	 */
 	public static function check_schedule_permission(): bool|WP_Error {
@@ -159,7 +159,7 @@ final class ActivityRestController {
 	/**
 	 * POST /activity/schedule: one button of the weekly plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request Request with `action`, one of PlanMyWeekControls::ACTIONS.
 	 * @return WP_REST_Response|WP_Error `{ schedule }`, the plan as it now stands.
 	 */

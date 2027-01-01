@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws a page of pictures and blocks of colour from edge to edge, with the words on them.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ShowcaseLook extends AbstractLook {
 

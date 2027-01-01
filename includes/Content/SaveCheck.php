@@ -17,14 +17,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * WordPress filters the body and title for people who may not post any HTML, and other plugins
  * filter them too. The filters are run here without saving, and are never removed.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SaveCheck {
 
 	/**
 	 * A field as it would be stored if the current person saved it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $field   Post field, such as post_content.
 	 * @param string $value   Value about to be saved, without slashes.
 	 * @param int    $post_id Post, or 0 for a new one.
@@ -37,7 +37,7 @@ final class SaveCheck {
 	/**
 	 * Whether saving these fields would change any of them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, string> $fields  Field => value.
 	 * @param int                   $post_id Post, or 0 for a new one.
 	 * @return bool
@@ -58,7 +58,7 @@ final class SaveCheck {
 	 * For markup from the block editor, which writes a tag such as an image its own way:
 	 * WordPress's filters write it differently without changing what it says.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, string> $fields  Field => value.
 	 * @param int                   $post_id Post, or 0 for a new one.
 	 * @return bool
@@ -80,7 +80,7 @@ final class SaveCheck {
 	 * For people who may not post any HTML, WordPress writes every block's settings out again,
 	 * which turns an empty `{}` into `[]` and changes how some characters are escaped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $comment Comment text.
 	 * @return mixed
 	 */
@@ -97,7 +97,7 @@ final class SaveCheck {
 	 * What a piece of HTML says, whatever order its attributes are in and however its
 	 * characters are written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $html HTML.
 	 * @return array<int, array<int, mixed>>
 	 */

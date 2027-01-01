@@ -42,7 +42,7 @@ final class ScreenAssets {
 	/**
 	 * Register a bundle's script and stylesheet under one handle, for whoever enqueues them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string   $bundle     Bundle folder name.
 	 * @param string[] $style_deps Stylesheets to load first.
 	 * @return string The handle.
@@ -102,7 +102,7 @@ final class ScreenAssets {
 	/**
 	 * Dependencies and version from the build, or a fallback when there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $bundle Bundle folder name.
 	 * @return array{dependencies: string[], version: string}
 	 */

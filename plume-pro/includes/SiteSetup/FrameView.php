@@ -29,28 +29,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A link to a page that has no draft yet reads `/plume-page-<name>/`. The screen follows links
  * between pages of the set itself, so no address of a draft is ever loaded.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class FrameView {
 
 	/**
 	 * Query argument naming the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const QUERY = 'plume_pro_site_setup';
 
 	/**
 	 * The adjustments a design takes besides its look.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ADJUSTMENTS = [ 'colour', 'corners', 'spacing', 'headings' ];
 
 	/**
 	 * Address of a page in the frame.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $setup_id Set-up.
 	 * @param string $name     Page name.
 	 * @param string $look     A look to draw the written sections in, or '' for the draft.
@@ -69,7 +69,7 @@ final class FrameView {
 	/**
 	 * Address of a page that is written again, as it is today, in the frame.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $setup_id Set-up.
 	 * @param string $name     Page name.
 	 * @return string
@@ -81,7 +81,7 @@ final class FrameView {
 	/**
 	 * Whether the admin screens may read a frame holding a front end page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function same_origin(): bool {
@@ -98,7 +98,7 @@ final class FrameView {
 	 * Turn a request for a page of the set-up into that page. Any other request, and a request
 	 * from anyone else, is left alone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP $wp The request.
 	 * @return void
 	 */
@@ -143,7 +143,7 @@ final class FrameView {
 	/**
 	 * A design as Pages takes it: a look with its adjustments.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string   $look    Look.
 	 * @param callable $setting Takes the name of an adjustment, returns its value as cleaned text or ''.
 	 * @return array<string, string>
@@ -162,7 +162,7 @@ final class FrameView {
 	 * again it is also what Pages::may_replace() and replace() are given, with PagePublisher's
 	 * additions, so that what is framed is what goes live.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>  $setup  Set-up.
 	 * @param string                $name   Page name.
 	 * @param array<string, string> $design Look and adjustments, or [] for the draft.
@@ -206,7 +206,7 @@ final class FrameView {
 	/**
 	 * Where a link to each wanted page leads.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return array<string, string> Page name => address.
 	 */
@@ -224,7 +224,7 @@ final class FrameView {
 	/**
 	 * Where links lead, without the new pages that were never written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return array<string, string> Page name => address.
 	 */

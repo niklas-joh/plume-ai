@@ -28,14 +28,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * it answers decides anything by itself: a found answer must stand on its page, only known IDs and
  * kinds are kept, and no address is taken into the sentence.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SiteReader {
 
 	/**
 	 * Most pages whose words are read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_READ = 12;
 
@@ -43,21 +43,21 @@ final class SiteReader {
 	 * Most pages asked for in one request. A page a visitor does not get may take as long as one
 	 * that is read, and does not count as read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_ASKED = 20;
 
 	/**
 	 * Most pages offered a new version.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_OFFERED = 8;
 
 	/**
 	 * Most of them that start ticked, so that the first price is modest.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_TICKED = 5;
 
@@ -69,7 +69,7 @@ final class SiteReader {
 	/**
 	 * The most bytes of words a page may have to be written again, as Plume AI limits it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_BYTES_WRITTEN = 9000;
 
@@ -117,7 +117,7 @@ final class SiteReader {
 	/**
 	 * What kind of site this is for the set-up.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string `new` with no page of its own, `existing` with a page that may be written
 	 *                again, `none` with pages of which no page may.
 	 */
@@ -144,7 +144,7 @@ final class SiteReader {
 	 * policy and an untouched Sample Page are left out, and with WPML or Polylang every page that
 	 * is not in the main language.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int[] Page IDs.
 	 */
 	public static function pages(): array {
@@ -168,7 +168,7 @@ final class SiteReader {
 	/**
 	 * What the first screen says of the site, without asking it for any page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{pages: array<int, array{title: string, url: string}>, home_note: string, can_read: bool, estimate: array{low: int, high: int}}
 	 *         `pages` are those that would be read, the front page first. `home_note` says why the
 	 *         front page stays as it is, or is ''. `can_read` is false when no page says enough.
@@ -210,7 +210,7 @@ final class SiteReader {
 	/**
 	 * What reading usually costs, from the bytes of words that are sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $bytes Bytes.
 	 * @return array{low: int, high: int}
 	 */
@@ -227,7 +227,7 @@ final class SiteReader {
 	/**
 	 * What a new version of a page would not have.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return string[] Codes, each once: `video`, `map`, `gallery`, `sound`, `download`, `posts`,
 	 *                  `table`, `code`, `form`, `shortcode`, `shared`, `plugin`, `pictures`, `links`
@@ -248,7 +248,7 @@ final class SiteReader {
 	 *
 	 * Asks the site for each page, so call it only for something a person asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{offered: array<int, array{id: int, title: string, loses: string[], ticked: bool, as_built: bool}>, read: array<int, array{id: int, title: string, words: string}>, asked: int[], home: array<string, mixed>|null, unseen: bool, wordless: bool}
 	 *         `offered` is the front page and up to seven others, the first of them leads. `read`
 	 *         are the pages whose words were seen, up to twelve. `asked` are the pages asked for, up to
@@ -331,7 +331,7 @@ final class SiteReader {
 	 * under the lock as SitePlan::run() claims its own, and nothing is asked when no page can be
 	 * seen or written again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id The person. The signed-in one.
 	 * @return array{refusal: array{code: string, message: string, url: string}|null}|WP_Error `refusal`
 	 *         says why the site is not read. A WP_Error (`plume_setup_other`, `plume_setup_exists`,
@@ -417,7 +417,7 @@ final class SiteReader {
 	/**
 	 * The reading question for the AI, as Pages::ask() takes it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{id: int, title: string, words: string}> $read  From offered().
 	 * @param int[]                                                    $asked From offered(): pages asked for.
 	 * @return array<string, mixed>
@@ -541,7 +541,7 @@ final class SiteReader {
 	/**
 	 * The AI's answer about the pages, cut down to what may be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed>       $answer What the AI sent.
 	 * @param array<int, string> $words  Page number => the page's words.
 	 * @return array{sentence: string, found: array<string, array{value: string, page: int}>, answered: string[], questions: string[], kinds: array<int, string>, missing: array<int, array{kind: string, title: string, purpose: string}>}|WP_Error
@@ -590,7 +590,7 @@ final class SiteReader {
 	/**
 	 * A text cut to a number of bytes, at the end of a word where one is near.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text  Text.
 	 * @param int    $bytes Most bytes.
 	 * @return string
@@ -609,7 +609,7 @@ final class SiteReader {
 	/**
 	 * Whether the site has a page of this title, published or not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $title Title.
 	 * @return bool
 	 */
@@ -636,7 +636,7 @@ final class SiteReader {
 	/**
 	 * Why the front page stays as it is, as the screen says it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $why `code`, and `builder` for a page builder.
 	 * @return string
 	 */
@@ -652,7 +652,7 @@ final class SiteReader {
 	/**
 	 * Why a site with pages of which none may be written again gets no set-up.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function none_reason(): string {
@@ -671,7 +671,7 @@ final class SiteReader {
 	/**
 	 * The front page somebody chose, in the main language.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int Its ID, or 0 where the front page lists posts.
 	 */
 	public static function front_id(): int {
@@ -722,7 +722,7 @@ final class SiteReader {
 	/**
 	 * The main language of a site in several.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string|null Null on a site in one.
 	 */
 	public static function main_language(): ?string {
@@ -735,7 +735,7 @@ final class SiteReader {
 	/**
 	 * Why no page can be written again, known before anything is paid.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $site From offered().
 	 * @return array{code: string, message: string}|null Null when a page is offered.
 	 */
@@ -827,7 +827,7 @@ final class SiteReader {
 	/**
 	 * Put the pages that are offered into a set-up, and the new ones beside them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>                                                     $setup   Set-up of a site with pages, with none yet.
 	 * @param array<int, array{id: int, title: string, loses: string[], ticked: bool}> $offered From offered(), the lead first.
 	 * @param string[]                                                                 $kinds   The kind of each, by the same place.
@@ -876,7 +876,7 @@ final class SiteReader {
 	/**
 	 * How many pages stay as they are, and which page builder keeps the most of them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{id: int}> $offered From offered().
 	 * @return array{count: int, builder: array{name: string, title: string, count: int}|null}
 	 */

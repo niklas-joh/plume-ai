@@ -101,14 +101,14 @@ class ProxyClient {
 	/**
 	 * Seconds to wait for a picture. The Worker gives up after 20, so the plugin never does so first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const PICTURE_TIMEOUT = 45;
 
 	/**
 	 * Most bytes read of a picture answer. A picture is well under 1 MB.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const PICTURE_MAX_BYTES = 4 * MB_IN_BYTES;
 
@@ -116,7 +116,7 @@ class ProxyClient {
 	 * Largest photo sent to have its background removed, and largest answer accepted. The
 	 * Worker's own limit (CUTOUT_MAX_BYTES).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CUTOUT_MAX_BYTES = 10 * MB_IN_BYTES;
 
@@ -514,7 +514,7 @@ class ProxyClient {
 	 * Never sent twice, because a second try could charge twice. Every failure has the plugin's own words,
 	 * never the Worker's, and says that nothing was charged only when that is certain.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $prompt       What to draw, look included.
 	 * @param string $aspect_ratio Shape, for example '16:9'.
 	 * @return string|WP_Error The picture in base64, unchecked, or an error whose data holds a `status`.
@@ -558,7 +558,7 @@ class ProxyClient {
 	 * The token is the caller's, because it can be the one kept for photos only. Every failure has
 	 * the plugin's own words, never the Worker's.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $token Site token.
 	 * @param string $photo Bytes of a JPEG, PNG or WebP.
 	 * @return string|WP_Error Bytes of the new picture, unchecked, or an error whose data holds a `status`.
@@ -619,7 +619,7 @@ class ProxyClient {
 	 * Shared by the proxy's server-side `request_too_large` response and the local size guard in
 	 * BackgroundRemoval so the two cannot drift.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function too_large_message(): string {
@@ -640,7 +640,7 @@ class ProxyClient {
 	 *
 	 * The kept usage figures are dropped, so the next look at the credits is a fresh one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error
 	 */
 	public static function picture_lost(): WP_Error {

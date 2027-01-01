@@ -1,7 +1,8 @@
 /**
  * Ask for a long page in the owner's words, then have it designed for them in
- * one of the styles, with new fonts and without the theme's header and footer.
- * The real model writes the page, its styling and its choice of fonts. The
+ * one of the layouts and one of the looks, which brings its own colours and
+ * fonts, and without the theme's header and footer. The real model writes the
+ * page and its styling. The
  * scenario opens the draft, shows what a visitor would see and says how long
  * the design took, whether the editor accepts every block, whether anything is
  * wider than the screen, which fonts the words are in and whether the header
@@ -20,8 +21,15 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await designer
 		.locator( '.plume-designer__item', { hasText: 'Poster' } )
 		.click();
+	await designer
+		.getByRole( 'button', { name: 'Designed for you: example' } )
+		.click();
+	await designer
+		.locator( '.plume-designer__feels .plume-designer__item', {
+			hasText: 'Painted',
+		} )
+		.click();
 	await designer.getByRole( 'button', { name: 'Customise' } ).click();
-	await designer.getByLabel( 'Fonts' ).uncheck();
 	await designer.getByLabel( 'Header and footer' ).uncheck();
 	await shot( 'designer' );
 

@@ -135,6 +135,85 @@ describe( 'DesignerModal', () => {
 		expect( container.querySelector( 'img[src$=".webp"]' ) ).toBeNull();
 	} );
 
+	const LOOKS = [
+		{ feel: 'theme', name: 'My theme', picture: '/theme.webp' },
+		{ feel: 'playful', name: 'Playful', picture: '/playful.webp' },
+	];
+	const radio = ( value ) =>
+		container.querySelector( `[type="radio"][value="${ value }"]` );
+
+	it( 'offers the looks with the AI’s design, and a look brings its own colours and fonts', async () => {
+		const onDesign = jest.fn();
+		apiFetch.mockResolvedValueOnce( CHOICE );
+		// jsdom measures everything as nothing, and a frame waits to be measured.
+		const width = jest
+			.spyOn( window.HTMLElement.prototype, 'clientWidth', 'get' )
+			.mockReturnValue( 600 );
+		await render( {
+			designForMe: {
+				examples: { magazine: '/design-magazine.webp' },
+				feels: LOOKS,
+				fonts: true,
+			},
+			onDesign,
+		} );
+		expect( radio( 'playful' ) ).toBeNull();
+
+		await press( 'Designed for you: example' );
+		expect( radio( 'theme' ).checked ).toBe( true );
+		expect( radio( 'playful' ).parentElement.textContent ).toBe(
+			'Playful'
+		);
+
+		await act( async () => radio( 'playful' ).click() );
+		// The example is the sample page, drawn in the look's colours and fonts.
+		expect(
+			container
+				.querySelector( '.plume-designer__preview iframe:last-of-type' )
+				.getAttribute( 'src' )
+		).toBe( '/?plume_sample=magazine&plume_feel=playful&plume_wide=1' );
+		// There is nothing ready-made in that look, so it cannot be used as it is.
+		expect( button( 'Use this design' ) ).toBeUndefined();
+		await press( 'Design it for me' );
+
+		expect( onDesign ).toHaveBeenCalledWith(
+			'magazine',
+			{ colours: false, fonts: false, header: true },
+			'playful'
+		);
+
+		// Back at the ready-made one, where no look is shown, none is asked for.
+		await press( 'Ready-made' );
+		expect( button( 'Use this design' ) ).toBeDefined();
+		await press( 'Design it for me' );
+
+		expect( onDesign ).toHaveBeenLastCalledWith(
+			'magazine',
+			{ colours: true, fonts: true, header: true },
+			'theme'
+		);
+		width.mockRestore();
+	} );
+
+	it( 'keeps the theme’s fonts for a look where none can be added', async () => {
+		const onDesign = jest.fn();
+		apiFetch.mockResolvedValueOnce( CHOICE );
+		await render( {
+			selected: 'surprise',
+			designForMe: { feels: LOOKS, fonts: false },
+			onDesign,
+		} );
+
+		await act( async () => radio( 'playful' ).click() );
+		await press( 'Design it for me' );
+
+		expect( onDesign ).toHaveBeenCalledWith(
+			'surprise',
+			{ colours: false, fonts: true, header: true },
+			'playful'
+		);
+	} );
+
 	it( 'changes an open page without changing the design for new pages', async () => {
 		apiFetch.mockResolvedValueOnce( CHOICE );
 		const apply = jest.fn().mockResolvedValue();

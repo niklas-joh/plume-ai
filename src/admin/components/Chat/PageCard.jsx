@@ -266,7 +266,7 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 		}
 	}
 
-	async function designForMe( style, keep ) {
+	async function designForMe( style, keep, feel ) {
 		++asked.current;
 		setPicked( null );
 		setIsDesigning( true );
@@ -277,6 +277,7 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 				method: 'POST',
 				data: {
 					style,
+					feel,
 					keep_colours: keep.colours,
 					keep_fonts: keep.fonts,
 					keep_header: keep.header,

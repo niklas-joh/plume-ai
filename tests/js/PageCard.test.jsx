@@ -456,6 +456,7 @@ describe( 'PageCard', () => {
 			method: 'POST',
 			data: {
 				style: 'surprise',
+				feel: 'theme',
 				keep_colours: true,
 				keep_fonts: true,
 				keep_header: true,

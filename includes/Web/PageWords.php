@@ -156,7 +156,10 @@ final class PageWords {
 	 * @param string $contact From contact().
 	 */
 	private static function ends_with_contact( string $text, string $contact ): bool {
-		return str_ends_with( str_replace( ' ', '', rtrim( $text ) ), str_replace( ' ', '', $contact ) );
+		// Only the end is looked at: a page can hold thousands of such links.
+		$end = substr( $text, -( 4 * strlen( $contact ) + 64 ) );
+
+		return str_ends_with( str_replace( ' ', '', rtrim( $end ) ), str_replace( ' ', '', $contact ) );
 	}
 
 	/**

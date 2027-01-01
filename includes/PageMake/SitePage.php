@@ -108,14 +108,14 @@ final class SitePage {
 		}
 		$host = PageReader::host( $url );
 		if ( ! self::count_one() ) {
-			return self::refuse( \__( 'Plume has opened as many websites as it may today. Paste the words here and I will use them.', 'plume' ) );
+			return self::refuse( \__( 'Plume has reached today\'s limit for reading websites. Paste the words here and I will use them.', 'plume' ) );
 		}
 		$read = PageReader::read( $url );
 		if ( \is_wp_error( $read ) ) {
 			/* translators: %s: a website's host, such as example.com. */
 			$few = \__( 'Plume found too few words on %s to use. Paste the words here and I will use them.', 'plume' );
 			/* translators: %s: a website's host, such as example.com. */
-			$shut = \__( '%s did not let Plume read it. Paste the words here and I will use them.', 'plume' );
+			$shut = \__( 'Plume could not read %s. Paste the words here and I will use them.', 'plume' );
 
 			return self::refuse( \sprintf( 'plume_read_no_words' === $read->get_error_code() ? $few : $shut, $host ) );
 		}
@@ -204,7 +204,8 @@ final class SitePage {
 		$host    = PageReader::host( $address );
 		$parts   = (array) \wp_parse_url( $address );
 
-		return '' === $host ? '' : $host . ':' . ( $parts['port'] ?? '' ) . rtrim( (string) ( $parts['path'] ?? '' ), '/' ) . '?' . ( $parts['query'] ?? '' );
+		// "å" and "%C3%A5" are one address.
+		return '' === $host ? '' : rawurldecode( $host . ':' . ( $parts['port'] ?? '' ) . rtrim( (string) ( $parts['path'] ?? '' ), '/' ) . '?' . ( $parts['query'] ?? '' ) );
 	}
 
 	/**
@@ -237,7 +238,8 @@ final class SitePage {
 		if ( strlen( $words ) <= $most ) {
 			return [ $words, false ];
 		}
-		$part = mb_strcut( $words, 0, $most, 'UTF-8' );
+		// Not mb_strcut(), which needs the mbstring extension. The pattern drops a character the cut split.
+		$part = (string) preg_replace( '/[\xC0-\xFF][\x80-\xBF]*$/', '', substr( $words, 0, $most ) );
 		$end  = (int) strrpos( $part, "\n" );
 
 		// One very long line is cut where the limit falls.

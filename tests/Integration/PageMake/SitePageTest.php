@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageMake;
 
+use Plume\Core\PlainText;
 use Plume\DB\Schema;
 use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageList;
@@ -152,6 +153,13 @@ class SitePageTest extends IntegrationTestCase {
 		$this->assertArrayHasKey( 'error', $refused );
 		$this->assertSame( [], $this->read );
 		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_a_pasted_address_keeps_its_encoded_letters(): void {
+		$typed = PlainText::multiline( 'Read hilltop.example.com/v%C3%A5ra, 50%ad off' );
+
+		$this->assertSame( 'Read hilltop.example.com/v%C3%A5ra, 50 off', $typed );
+		$this->assertSame( 'https://hilltop.example.com/v%C3%A5ra', SitePage::typed( 'hilltop.example.com/våra', $typed ) );
 	}
 
 	public function test_the_page_is_written_from_the_words_and_keeps_only_what_was_typed(): void {

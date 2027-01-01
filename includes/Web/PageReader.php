@@ -139,6 +139,11 @@ final class PageReader {
 		// The size limit can cut the last letter in half, which alone is no reason to read the page as another set.
 		$whole = (string) preg_replace( '/[\xC2-\xF4][\x80-\xBF]*$/', '', $body );
 
-		return mb_check_encoding( $whole, 'UTF-8' ) ? $whole : (string) mb_convert_encoding( $body, 'UTF-8', 'UTF-8' === $charset ? 'UTF-8' : 'Windows-1252' );
+		// Without the mbstring extension such a page stays as it is, and counts as having too few words.
+		if ( 1 === preg_match( '//u', $whole ) || ! function_exists( 'mb_convert_encoding' ) ) {
+			return $whole;
+		}
+
+		return (string) mb_convert_encoding( $body, 'UTF-8', 'UTF-8' === $charset ? 'UTF-8' : 'Windows-1252' );
 	}
 }

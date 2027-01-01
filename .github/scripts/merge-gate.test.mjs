@@ -862,8 +862,18 @@ test( 'sign-in, quotas, providers and payments wait for the owner', () => {
 	const labels = [ 'risk:t2', 'claude-cleared' ];
 	for ( const file of [
 		'plume-proxy/src/auth.ts',
+		'plume-proxy/src/signature.ts',
+		'plume-proxy/src/challenge.ts',
 		'plume-proxy/src/registration.ts',
+		'includes/Proxy/SiteRegistration.php',
+		'includes/Proxy/LicenceLink.php',
 		'plume-proxy/src/blocklist.ts',
+		'plume-proxy/src/credits.ts',
+		'plume-proxy/src/registrationQuota.ts',
+		'plume-proxy/src/flatFeatures.ts',
+		'plume-proxy/src/tierSync.ts',
+		'plume-pro/includes/Licensing/Freemius.php',
+		'plume-pro/includes/Licensing/UpdateGuard.php',
 		'plume-proxy/src/usageCounter.ts',
 		'plume-proxy/src/usageStore.ts',
 		'plume-proxy/src/rateLimit.ts',

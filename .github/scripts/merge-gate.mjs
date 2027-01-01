@@ -183,8 +183,9 @@ export const SENSITIVE = [
 	{
 		// Sign-in, sites kept out, what a site may use and which AI provider
 		// answers it. The owner merges every change to the files listed here.
-		// The Worker's index.ts also calls these checks but changes too often
-		// to hold, so a change there still rests on the security review.
+		// Not listed: the Worker's index.ts (it calls these checks but changes
+		// too often to hold), background runs and the provider adapters. A
+		// change there still rests on the security review.
 		re: /^plume-proxy\/src\/(auth|signature|challenge|registration)\.ts$|^includes\/Proxy\/(SiteRegistration|LicenceLink)\.php$|^includes\/Admin\/ActivationVerifyRestController\.php$/,
 		why: 'sign-in, request signing, site registration or licence link',
 		owner: true,

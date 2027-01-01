@@ -49,6 +49,8 @@ $plume_uninstall_site = static function (): void {
 	// options go with the plume_% delete below.
 	wp_unschedule_hook( 'plume_page_list_expired' );
 	delete_post_meta_by_key( '_plume_page_check' );
+	// The website a page's words came from.
+	delete_post_meta_by_key( '_plume_page_from_site' );
 
 	// What each made page was built from (literal name, as above). The design a person chose is
 	// user meta, which goes with the plume_ user meta delete below.

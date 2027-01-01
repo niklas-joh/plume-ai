@@ -2,20 +2,20 @@
 /**
  * Which hosts and addresses are asked at all.
  *
- * @package Plume\Pro\Tests
+ * @package Plume\Tests
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Pro\Tests\Unit\SiteCheck;
+namespace Plume\Tests\Unit\Web;
 
 use Brain\Monkey;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Plume\Pro\SiteCheck\AddressGuard;
+use Plume\Web\AddressGuard;
 
 /**
- * A check never reaches inside a network.
+ * A request never reaches inside a network.
  */
 final class AddressGuardTest extends TestCase {
 

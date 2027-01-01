@@ -64,13 +64,14 @@ final class PageBuilder {
 	 * Insert a draft page. Call finish() next, so that a caller can note the page in between.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $title   Page title.
-	 * @param string $content Page content.
-	 * @param int    $user_id Author.
-	 * @param int    $order   Place in the order of pages.
+	 * @param string                $title   Page title.
+	 * @param string                $content Page content.
+	 * @param int                   $user_id Author.
+	 * @param int                   $order   Place in the order of pages.
+	 * @param array<string, string> $meta Post meta the page must never be without.
 	 * @return int|\WP_Error Page ID.
 	 */
-	public static function insert( string $title, string $content, int $user_id, int $order = 0 ): int|\WP_Error {
+	public static function insert( string $title, string $content, int $user_id, int $order = 0, array $meta = [] ): int|\WP_Error {
 		return \wp_insert_post(
 			\wp_slash(
 				[
@@ -81,6 +82,7 @@ final class PageBuilder {
 					'post_content' => $content,
 					'post_author'  => $user_id,
 					'menu_order'   => $order,
+					'meta_input'   => $meta,
 				]
 			),
 			true

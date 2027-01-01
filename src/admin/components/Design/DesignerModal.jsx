@@ -13,6 +13,7 @@ import { getErrorMessage } from '../../../shared/errors';
 import { PHONE_LAYOUT_QUERY, useMediaQuery } from '../../utils/useMediaQuery';
 import { freeName, sameSettings, sampleUrl, settingsOf } from './designs';
 import AdjustPanel from './AdjustPanel';
+import FeelList from './FeelList';
 import SampleFrame, { SampleThumbnail } from './SampleFrame';
 import './designer.css';
 
@@ -21,6 +22,8 @@ const SAVED_PATH = '/plume/v1/page-designs';
 // The page's own design, made by the AI, and the style that leaves it the choice.
 const OWN = 'ai';
 const SURPRISE = 'surprise';
+// The look that keeps the theme's own style.
+const THEME = 'theme';
 // Wide enough for the designs, the preview and the adjustments side by side.
 const WIDE_QUERY = '(min-width: 1080px)';
 
@@ -91,9 +94,9 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {Object}   [props.previews]     Sample address by look, in place of the server's.
  * @param {Object}   [props.page]         The open page: `apply( designId )` puts it into a design.
  * @param {Object}   [props.ownDesign]    `{ name }` of the design the AI has made for this card's page.
- * @param {Object}   [props.designForMe]  `{ uses_credits, examples, fonts, header }` when the AI can be asked to design the page.
+ * @param {Object}   [props.designForMe]  `{ uses_credits, examples, feels, fonts, header }` when the AI can be asked to design the page.
  * @param {?ReactElement} [props.ownPreview] The page in that design, where the card shows it.
- * @param {Function} [props.onDesign]     Called with the style and `{ colours, fonts, header }`, what stays as the theme has it.
+ * @param {Function} [props.onDesign]     Called with the style, `{ colours, fonts, header }`, what stays as the theme has it, and the look.
  * @param {Function} [props.onUsed]       Called once kept with the design and `{ name, swatch }`.
  * @param {Function} [props.onChanged]    Called the same way after the site's designs change, with the person's own design.
  * @param {Function} props.onClose        Called when the dialog is closed.
@@ -128,15 +131,13 @@ export default function DesignerModal( {
 	// Where there is no room for the adjustments beside the designs, they take
 	// the designs' place.
 	const [ isAdjusting, setIsAdjusting ] = useState( false );
-	// What the AI leaves as the theme has it.
-	const [ kept, setKept ] = useState( {
-		colours: true,
-		fonts: true,
-		header: true,
-	} );
+	// The person's own ticks of what the AI leaves as the theme has it; what is
+	// not ticked or unticked by hand follows the look.
+	const [ ticks, setTicks ] = useState( {} );
 	const [ isCustomising, setIsCustomising ] = useState( false );
 	// Whether the preview shows what the AI's design in this style looks like.
 	const [ showExample, setShowExample ] = useState( false );
+	const [ feel, setFeel ] = useState( THEME );
 	const adjustButtonRef = useRef( null );
 	const backButtonRef = useRef( null );
 	const movedFocus = useRef( false );
@@ -216,10 +217,39 @@ export default function DesignerModal( {
 	);
 
 	const example = canDesign ? designForMe.examples?.[ selected ] : undefined;
+	const showsExample = Boolean( example && showExample );
+	// The looks are only the AI's, so they are offered where its design is
+	// what is being looked at, or is all there is to see.
+	const showsFeels = Boolean(
+		canDesign &&
+		designForMe.feels?.length &&
+		( showsExample || SURPRISE === selected || ! hasPreviews )
+	);
+
+	// A look counts only while the looks are in view, so that what is asked for
+	// is what is on the screen.
+	const shownFeel = showsFeels ? feel : THEME;
+	const hasOwnLook = THEME !== shownFeel;
+	// A look of its own brings its colours and fonts, and either can be kept again.
+	const kept = {
+		colours: ! hasOwnLook,
+		fonts: ! hasOwnLook || ! designForMe?.fonts,
+		header: true,
+		...ticks,
+	};
+	// Where there is nothing ready-made to use, the design is the main action.
+	const isOnlyDesigned = SURPRISE === selected || hasOwnLook;
 
 	function designIt() {
-		onDesign( selected, kept );
+		onDesign( selected, kept, shownFeel );
 		onClose();
+	}
+
+	function pickFeel( id ) {
+		setFeel( id );
+		setTicks( ( { header } ) =>
+			undefined === header ? {} : { header }
+		);
 	}
 
 	function pick( id ) {
@@ -413,8 +443,16 @@ export default function DesignerModal( {
 
 	const list = choice && (
 		<fieldset className="plume-designer__list">
-			<legend className="screen-reader-text">
-				{ __( 'Designs', 'plume' ) }
+			<legend
+				className={
+					showsFeels
+						? 'plume-designer__heading'
+						: 'screen-reader-text'
+				}
+			>
+				{ showsFeels
+					? __( 'Layout', 'plume' )
+					: __( 'Designs', 'plume' ) }
 			</legend>
 			{ ownDesign && extra( OWN, ownDesign.name ) }
 			{ all.some( ( one ) => one.saved ) && (
@@ -431,6 +469,14 @@ export default function DesignerModal( {
 			{ designForMe && extra( SURPRISE, __( 'Surprise me', 'plume' ) ) }
 			{ all.filter( ( one ) => ! one.saved ).map( item ) }
 		</fieldset>
+	);
+
+	const feels = showsFeels && (
+		<FeelList
+			feels={ designForMe.feels }
+			selected={ feel }
+			onPick={ pickFeel }
+		/>
 	);
 
 	const panel = canSave && design && (
@@ -494,27 +540,51 @@ export default function DesignerModal( {
 			: __( 'Choosing a design uses no credits.', 'plume' );
 	}
 
+	// A look is shown live, on the sample page in the layout picked.
+	function feelExample() {
+		const url = previews[ design.style ];
+		const id = `${ selected }:${ feel }`;
+		if ( ! hasOwnLook || ! url || noPreview.includes( id ) ) {
+			return null;
+		}
+		return (
+			<SampleFrame
+				key={ id }
+				look={ id }
+				url={ `${ url }&plume_feel=${ feel }${
+					kept.colours ? '&plume_own_colours=1' : ''
+				}${ kept.fonts ? '&plume_own_fonts=1' : '' }` }
+				name={ design.name }
+				showName={ false }
+				isPhone={ isPhone }
+				onFail={ hidePreview }
+			/>
+		);
+	}
+
 	function preview() {
-		if ( example && showExample ) {
+		if ( showsExample ) {
 			return (
-				<div
-					className="plume-designer__example"
-					// Scrolled with the keyboard too.
-					// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-					tabIndex={ 0 }
-				>
-					<img
-						src={ example }
-						alt={ sprintf(
-							/* translators: %s: name of a page design style, such as Mosaic. */
-							__(
-								'An example page designed in the %s style',
-								'plume'
-							),
-							design.name
-						) }
-					/>
-				</div>
+				feelExample() ?? (
+					<div
+						className="plume-designer__example"
+						// Scrolled with the keyboard too.
+						// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+						tabIndex={ 0 }
+					>
+						<img
+							src={ example }
+							alt={ sprintf(
+								/* translators: %s: name of a page design style, such as Mosaic. */
+								__(
+									'An example page designed in the %s style',
+									'plume'
+								),
+								design.name
+							) }
+						/>
+					</div>
+				)
 			);
 		}
 		if ( unseen ) {
@@ -574,7 +644,11 @@ export default function DesignerModal( {
 				<div
 					className={ `plume-designer__body${
 						hasPreviews ? '' : ' plume-designer__body--names'
-					}${ beside && panel ? ' plume-designer__body--beside' : '' }` }
+					}${
+						beside && ( panel || feels )
+							? ' plume-designer__body--beside'
+							: ''
+					}${ feels ? ' plume-designer__body--feels' : '' }` }
 				>
 					{ beside || ! isAdjusting || ! panel ? list : panel }
 					{ hasPreviews ? (
@@ -624,7 +698,8 @@ export default function DesignerModal( {
 									) }
 						</p>
 					) }
-					{ beside && panel }
+					{ beside && ( feels || panel ) }
+					{ ! beside && ! ( isAdjusting && panel ) && feels }
 				</div>
 			) }
 			<p className="plume-designer__saved" role="status">
@@ -667,8 +742,8 @@ export default function DesignerModal( {
 											label={ label }
 											checked={ kept[ part ] }
 											onChange={ ( checked ) =>
-												setKept( {
-													...kept,
+												setTicks( {
+													...ticks,
 													[ part ]: checked,
 												} )
 											}
@@ -689,7 +764,7 @@ export default function DesignerModal( {
 								'plume'
 							) }
 				</p>
-				{ ! beside && ! isAdjusting && panel && (
+				{ ! beside && ! isAdjusting && panel && ! showsExample && (
 					<Button
 						__next40pxDefaultSize
 						ref={ adjustButtonRef }
@@ -711,16 +786,14 @@ export default function DesignerModal( {
 				{ canDesign && (
 					<Button
 						__next40pxDefaultSize
-						variant={
-							SURPRISE === selected ? 'primary' : 'secondary'
-						}
+						variant={ isOnlyDesigned ? 'primary' : 'secondary' }
 						onClick={ designIt }
 						disabled={ isSaving }
 					>
 						{ __( 'Design it for me', 'plume' ) }
 					</Button>
 				) }
-				{ selected !== SURPRISE && (
+				{ ! isOnlyDesigned && (
 					<Button
 						__next40pxDefaultSize
 						variant="primary"

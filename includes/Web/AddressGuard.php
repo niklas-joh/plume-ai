@@ -1,13 +1,13 @@
 <?php
 /**
- * Keeps a link check away from addresses that are not on the public internet.
+ * Keeps a request away from addresses that are not on the public internet.
  *
- * @package Plume\Pro
+ * @package Plume
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Pro\SiteCheck;
+namespace Plume\Web;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;

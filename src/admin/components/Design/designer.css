@@ -121,6 +121,45 @@
 	display: none;
 }
 
+/* The looks: a second row under the designs, or a column of their own. */
+.plume-designer__feels {
+	flex: none;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.plume-designer__feels legend {
+	padding: 0 3px;
+}
+
+.plume-designer__feel-items {
+	display: flex;
+	gap: var(--plume-space-3, 12px);
+	padding: 3px;
+	overflow-x: auto;
+}
+
+.plume-designer__body--names .plume-designer__feel-items {
+	flex-wrap: wrap;
+}
+
+.plume-designer__feels .plume-designer__item {
+	flex: 0 0 max(30%, 8rem);
+}
+
+.plume-designer__body--names .plume-designer__feels .plume-designer__item {
+	flex-basis: 9rem;
+}
+
+.plume-designer__feels img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 4px;
+}
+
 /* The adjustments, in the designs' place or beside them. */
 .plume-designer__adjust {
 	display: flex;
@@ -407,6 +446,18 @@
 		display: flex;
 	}
 
+	.plume-designer__body--feels:not(.plume-designer__body--beside) {
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+
+	.plume-designer__body--feels:not(.plume-designer__body--beside) .plume-designer__feels {
+		grid-column: 1 / -1;
+	}
+
+	.plume-designer__body:not(.plume-designer__body--beside) .plume-designer__feels .plume-designer__item {
+		flex-basis: 9rem;
+	}
+
 	.plume-designer__body:not(.plume-designer__body--names) .plume-designer__list {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -466,5 +517,16 @@
 
 	.plume-designer__body--beside {
 		grid-template-columns: 240px minmax(0, 1fr) 280px;
+	}
+
+	.plume-designer__body--beside .plume-designer__feels {
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	.plume-designer__body--beside .plume-designer__feel-items {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		overflow: visible;
 	}
 }

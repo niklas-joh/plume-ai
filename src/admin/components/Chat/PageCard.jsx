@@ -266,7 +266,7 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 		}
 	}
 
-	async function designForMe( style, keep ) {
+	async function designForMe( style, keep, feel ) {
 		++asked.current;
 		setPicked( null );
 		setIsDesigning( true );
@@ -277,6 +277,7 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 				method: 'POST',
 				data: {
 					style,
+					feel,
 					keep_colours: keep.colours,
 					keep_fonts: keep.fonts,
 					keep_header: keep.header,
@@ -362,6 +363,15 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 									'plume'
 								),
 								card.from
+							) }
+						</p>
+					) }
+					{ card.from_site && (
+						<p className="plume-page-card__note">
+							{ sprintf(
+								/* translators: %s: a website's host, such as example.com. */
+								__( 'Words from %s', 'plume' ),
+								card.from_site
 							) }
 						</p>
 					) }

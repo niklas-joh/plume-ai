@@ -165,6 +165,8 @@ class UsesOnlyManifestTest extends TestCase {
 			'HOME_LINKS'         => 'home.links',
 			'PAGE_LAYOUT'        => 'pages.layouts',
 			'PAGE_LAYOUT_CHOICE' => 'pages.layouts',
+			'can_request_web'    => 'web.request',
+			'web_request'        => 'web.request',
 		];
 		$has   = static fn( string $symbol ): bool => ! isset( $later[ $symbol ] ) || in_array( $later[ $symbol ], $manifest['capabilities'], true );
 

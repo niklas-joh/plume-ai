@@ -51,7 +51,7 @@ Step 2 → wordpress-standards-validator  Validate against WP standards + block-
          If APPROVE → continue
 Step 3 → ✅ APPROVAL GATE           Tier the task per `.claude/rules/autonomy-policy.md`.
          T0: validator APPROVE plus security-reviewer + engineering-manager personas. T1: also the
-         executive persona (cfo when relevant). T2: STOP, label `needs-owner`, report.
+         executive persona (cfo when relevant). T2: follow section 3 of the autonomy policy (`needs-owner` for its GitHub list, otherwise ask in Claude), report.
          Record the tier and every VERDICT line in the plan.
 Step 4 → wordpress-coder            Implement approved plan in the local environment
 Step 5 → wordpress-reviewer         Review implementation in the local environment

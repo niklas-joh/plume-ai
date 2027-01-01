@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
+	clearanceCurrent,
 	SENSITIVE,
 	changedPaths,
 	evaluate,
@@ -147,9 +148,9 @@ test( 'sensitive paths require T2', () => {
 
 test( 'plain CI and Worker dependency changes are judged by impact, not path', () => {
 	for ( const f of [
+		'.github/actions/setup-wp-env/action.yml',
 		'.github/workflows/ci.yml',
 		'.github/workflows/pr-title.yml',
-		'.github/actions/setup-wp-env/action.yml',
 		'.github/scripts/pr-screenshots.mjs',
 		'.github/scripts/wp-env-images.sh',
 		'plume-proxy/package.json',
@@ -810,4 +811,103 @@ test( 'whatever a held script imports is held too', () => {
 		}
 	}
 	assert.deepEqual( unheld, [] );
+} );
+
+test( 'claude-cleared lets a T2 PR merge, unless the owner must', () => {
+	const labels = [ 'risk:t2', 'claude-cleared' ];
+	const credits = [ 'plume-proxy/src/credits.ts' ];
+	assert.equal(
+		run( { labels, files: credits, cleared: true } ).autoMerge,
+		true
+	);
+	for ( const held of [
+		'needs-owner',
+		'release-pending',
+		'agent:blocked',
+	] ) {
+		const v = run( {
+			labels: [ ...labels, held ],
+			files: credits,
+			cleared: true,
+		} );
+		assert.equal( v.autoMerge, false, held );
+	}
+	assert.equal(
+		run( { labels, incomplete: true, cleared: true } ).autoMerge,
+		false
+	);
+} );
+
+test( 'claude-cleared never unlocks rules, gates, release or secret files', () => {
+	for ( const file of [
+		'CLAUDE.md',
+		'.claude/rules/autonomy-policy.md',
+		'.github/scripts/merge-gate.mjs',
+		'.github/workflows/release.yml',
+		'.releaserc.json',
+		'plume-proxy/wrangler.toml',
+		'uninstall.php',
+		'bin/setup-merge-gate.sh',
+	] ) {
+		const v = run( {
+			labels: [ 'risk:t2', 'claude-cleared' ],
+			files: [ file ],
+			cleared: true,
+		} );
+		assert.equal( v.autoMerge, false, file );
+		assert.match( v.description, /Held for the owner/ );
+	}
+} );
+
+test( 'a check file needs claude-cleared', () => {
+	for ( const file of [
+		'tests/InstallCheck/run.sh',
+		'tests/Compat/run.mjs',
+		'bin/check-wporg-zip.sh',
+	] ) {
+		const files = [ file ];
+		assert.equal(
+			run( { labels: [ 'risk:t2' ], files } ).autoMerge,
+			false,
+			file
+		);
+		assert.equal(
+			run( {
+				labels: [ 'risk:t2', 'claude-cleared' ],
+				files,
+				cleared: true,
+			} ).autoMerge,
+			true,
+			file
+		);
+	}
+} );
+
+test( 'the scheduled re-check polls a cleared T2 PR', () => {
+	const labels = [ 'risk:t2', 'claude-cleared' ];
+	assert.equal( pollable( { ...open, labels }, NOW ).poll, true );
+} );
+
+test( 'a claude-cleared label stops counting after a push or from a fork', () => {
+	const at = ( time ) => `2027-01-01T${ time }:00Z`;
+	const label = ( time ) => ( {
+		event: 'labeled',
+		created_at: at( time ),
+		label: { name: 'claude-cleared' },
+	} );
+	const valid = {
+		events: [ label( '10:05' ) ],
+		suites: [ { created_at: at( '10:00' ) } ],
+		headRepo: 'o/r',
+		repo: 'o/r',
+	};
+	assert.equal( clearanceCurrent( valid ), true );
+	for ( const change of [
+		{ suites: [ { created_at: at( '10:10' ) } ] },
+		{ headRepo: 'fork/r' },
+		{ events: [] },
+		{ suites: [] },
+	] ) {
+		assert.equal( clearanceCurrent( { ...valid, ...change } ), false );
+	}
 } );

@@ -27,6 +27,16 @@ setup() {
   for style in clear magazine mosaic showcase sidebar poster; do
     printf 'x' > "$WORK/plume/assets/samples/design-$style.webp"
   done
+  for feel in theme professional stylish playful painted strict solid colourful; do
+    printf 'x' > "$WORK/plume/assets/samples/feel-$feel.webp"
+  done
+  mkdir -p "$WORK/plume/assets/samples/fonts"
+  printf 'x' > "$WORK/plume/assets/samples/fonts/OFL.txt"
+  for font in public-sans-400 public-sans-700 bodoni-moda-400 jost-400 bagel-fat-one-400 nunito-400 \
+    caveat-brush-400 karla-400 archivo-400 archivo-700 dela-gothic-one-400 bricolage-grotesque-400 \
+    bricolage-grotesque-700; do
+    printf 'x' > "$WORK/plume/assets/samples/fonts/$font.woff2"
+  done
   mkdir -p "$WORK/plume/assets/fonts"
   printf 'x' > "$WORK/plume/assets/fonts/fraunces-latin-600.0a1b2c3d.woff2"
   printf 'x' > "$WORK/plume/assets/fonts/OFL.txt"
@@ -88,6 +98,14 @@ make_zip() {
   run "$SCRIPT" "$WORK/plume.zip"
   [ "$status" -eq 1 ]
   [[ "$output" == *"assets/samples/site-setup.webp is missing"* ]]
+}
+
+@test "fails when a look's font is missing" {
+  rm "$WORK/plume/assets/samples/fonts/karla-400.woff2"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/samples/fonts/karla-400.woff2 is missing"* ]]
 }
 
 @test "fails when the zip contains the Freemius SDK folder" {

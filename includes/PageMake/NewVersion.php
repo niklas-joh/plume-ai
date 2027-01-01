@@ -71,9 +71,10 @@ final class NewVersion {
 	 * @since NEXT_VERSION
 	 * @param int    $post_id  Page to write it from.
 	 * @param string $request  What the person asked, as typed.
-	 * @return array{sections: array, to_check: mixed, from: string, synced: bool, shortcodes: bool, credits: int}|array{error: string, credits: int}
+	 * @return array{sections: array, to_check: mixed, from: string, synced: bool, shortcodes: bool, credits: int, from_site: string}|array{error: string, credits: int}
 	 *         `from` is the title of the page it was written from, `synced` whether synced sections
-	 *         on it were left out and `shortcodes` whether text in shortcodes was.
+	 *         on it were left out, `shortcodes` whether text in shortcodes was and `from_site` the
+	 *         website that page's words came from, or ''.
 	 */
 	public static function write( int $post_id, string $request ): array {
 		if ( ! PageEditing::is_on() ) {
@@ -103,20 +104,8 @@ final class NewVersion {
 		if ( $forms ) {
 			$data['contact_forms'] = $forms;
 		}
-		// HEX_TAG, so that words on the page cannot close the block they are in.
-		$json = (string) \wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 
-		$sent = PageRequest::send(
-			self::instructions(),
-			"<page_data>\n{$json}\n</page_data>\n\n{$request}",
-			static function ( array $input ): array|\WP_Error {
-				$built = ( new SectionKit() )->page( [ 'sections' => SectionList::without_layouts( $input['sections'] ?? null ) ], ThemePages::for_page()['shows_title'] );
-
-				return \is_wp_error( $built ) ? $built : $input;
-			},
-			self::MAX_TOKENS,
-			[ 'post_id' => $post->ID ]
-		);
+		$sent = self::ask( self::instructions(), $data, $request, [ 'post_id' => $post->ID ] );
 		if ( \is_wp_error( $sent ) ) {
 			$error = $sent->get_error_data();
 			// Refused before the model was asked, so the reason is one the person can act on.
@@ -137,7 +126,39 @@ final class NewVersion {
 			'synced'     => (bool) preg_match( '/<!--\s+wp:block\s/', $content ),
 			'shortcodes' => $read['cut'],
 			'credits'    => $sent['credits'],
+			// A new version of a page made from a website still holds that website's words.
+			'from_site'  => (string) \get_post_meta( $post->ID, PageMaker::FROM_SITE, true ),
 		];
+	}
+
+	/**
+	 * Ask for the sections of a page that is written from another page's words.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string                        $instructions Instructions, which say that <page_data> is never one.
+	 * @param array<string, mixed>          $data         What the AI is told of the other page.
+	 * @param string                        $request      What the person asked, as typed.
+	 * @param array<string, mixed>          $metadata     Added to the usage record.
+	 * @param (callable(mixed): mixed)|null $tidy         Takes what may not be there out of the sections.
+	 * @return array<string, mixed>|\WP_Error As PageRequest::send(), whose `result` can be built as a page.
+	 */
+	public static function ask( string $instructions, array $data, string $request, array $metadata = [], ?callable $tidy = null ): array|\WP_Error {
+		// HEX_TAG, so that words on the page cannot close the block they are in.
+		$json = (string) \wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE );
+
+		return PageRequest::send(
+			$instructions,
+			"<page_data>\n{$json}\n</page_data>\n\n{$request}",
+			static function ( array $input ) use ( $tidy ): array|\WP_Error {
+				$sections          = SectionList::without_layouts( $input['sections'] ?? null );
+				$input['sections'] = null === $tidy ? $sections : $tidy( $sections );
+				$built             = ( new SectionKit() )->page( [ 'sections' => $input['sections'] ], ThemePages::for_page()['shows_title'] );
+
+				return \is_wp_error( $built ) ? $built : $input;
+			},
+			self::MAX_TOKENS,
+			$metadata
+		);
 	}
 
 	/**
@@ -260,10 +281,18 @@ final class NewVersion {
 	 * @return bool
 	 */
 	public static function too_long( string $words, string $content ): bool {
-		// On Plume credits the free plan's answers are shorter.
-		$most = CreditStatus::is_metered() && 'free' === TierManager::get_user_tier() ? self::SHORT_BYTES : self::MAX_BYTES;
+		return strlen( $words ) > self::most_bytes() || self::too_large( $content );
+	}
 
-		return strlen( $words ) > $most || self::too_large( $content );
+	/**
+	 * The most bytes of words one answer can write again here.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	public static function most_bytes(): int {
+		// On Plume credits the free plan's answers are shorter.
+		return CreditStatus::is_metered() && 'free' === TierManager::get_user_tier() ? self::SHORT_BYTES : self::MAX_BYTES;
 	}
 
 	/**

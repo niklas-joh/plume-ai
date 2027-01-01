@@ -66,7 +66,8 @@ final class DetailsScreenshots {
 
 		$sections = (array) ( $result->sections ?? [] );
 		unset( $sections['screenshots'] );
-		$after = (int) array_search( 'description', array_keys( $sections ), true ) + 1;
+		$index = array_search( 'description', array_keys( $sections ), true );
+		$after = ( false === $index ) ? count( $sections ) : $index + 1; // Append after last section if no description.
 
 		$result           = clone $result;
 		$result->sections = array_slice( $sections, 0, $after, true )

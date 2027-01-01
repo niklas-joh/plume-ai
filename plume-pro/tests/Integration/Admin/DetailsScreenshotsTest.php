@@ -85,6 +85,23 @@ class DetailsScreenshotsTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * When there is no description section, screenshots are appended at the end.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_screenshots_are_appended_when_there_is_no_description(): void {
+		$details = $this->details(
+			[
+				'faq'       => 'Questions',
+				'changelog' => 'Changes',
+			]
+		);
+
+		$this->assertSame( [ 'faq', 'changelog', 'screenshots' ], array_keys( $details->sections ) );
+	}
+
+	/**
 	 * Other plugins' windows are left alone.
 	 *
 	 * @since NEXT_VERSION

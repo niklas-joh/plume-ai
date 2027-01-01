@@ -264,7 +264,8 @@ final class PageDesigner {
 		if ( ! $keep_fonts && ! ( DesignFonts::available( $user_id ) && DesignFonts::ready() ) ) {
 			return new \WP_Error( 'plume_page_no_fonts', \__( 'New fonts cannot be added on this site just now. Keep your theme’s fonts and try again.', 'plume' ), [ 'status' => 409 ] );
 		}
-		if ( ! $keep_header && ! ( ThemePages::can_drop_header( $user_id ) && '' !== self::first_title( (array) $list['sections'] ) ) ) {
+		[ $filtered_sections ] = PageMaker::still_usable( (array) $list['sections'] );
+		if ( ! $keep_header && ! ( ThemePages::can_drop_header( $user_id ) && '' !== self::first_title( $filtered_sections ) ) ) {
 			return new \WP_Error( 'plume_page_keeps_header', \__( 'This page cannot go without the header and footer here. Keep them and try again.', 'plume' ), [ 'status' => 409 ] );
 		}
 

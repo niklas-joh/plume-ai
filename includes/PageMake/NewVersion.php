@@ -71,7 +71,7 @@ final class NewVersion {
 	 * @since NEXT_VERSION
 	 * @param int    $post_id  Page to write it from.
 	 * @param string $request  What the person asked, as typed.
-	 * @return array{sections: array, to_check: mixed, from: string, synced: bool, shortcodes: bool, credits: int, from_site: string}|array{error: string, credits: int}
+	 * @return array{sections: array, to_check: mixed, from: string, synced: bool, shortcodes: bool, credits: int, from_site: string, suggested_feel: mixed}|array{error: string, credits: int}
 	 *         `from` is the title of the page it was written from, `synced` whether synced sections
 	 *         on it were left out, `shortcodes` whether text in shortcodes was and `from_site` the
 	 *         website that page's words came from, or ''.

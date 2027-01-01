@@ -914,10 +914,16 @@ test( 'busy files are held only for the lines that matter', () => {
 		[ index, '-	if ( ! auth.authenticated ) {' ],
 		[ index, '+	/* off */ devOnly: false,' ],
 		[ 'plume-proxy/src/pictures.ts', "+const PICTURE_MODEL = '@cf/x';" ],
-		[ 'includes/Core/Connection.php', '+		update_option( self::OPTION, $v );' ],
+		[
+			'includes/Core/Connection.php',
+			'+		update_option( self::OPTION, $v );',
+		],
 		[ providers, "+const URL = 'https://api.openai.com/v1';" ],
 		[ factory, '+			return new GeminiProvider( $key );' ],
-		[ 'plume-proxy/src/background.ts', '-	if ( ! ( await admitRun( env ) ) ) {' ],
+		[
+			'plume-proxy/src/background.ts',
+			'-	if ( ! ( await admitRun( env ) ) ) {',
+		],
 	] ) {
 		assert.equal( held( file, `@@ -1 +1 @@\n${ line }` ), true, line );
 	}

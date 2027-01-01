@@ -47,12 +47,13 @@ final class PageRequest {
 	 * @param array<string, mixed>      $metadata   Added to the usage record.
 	 * @param array<string, mixed>|null $tool  The tool to answer with: `name`, `description` and `parameters`.
 	 *                                         Null for the sections of a page.
+	 * @param bool                      $default_model Whether to use the usual model, not the one chat is set to.
 	 * @return array{result: mixed, credits: int}|array{text: string, credits: int}|\WP_Error
 	 *         What PageModelCall::run() returns. An error with no `credits` in its data came before
 	 *         the model was asked.
 	 */
-	public static function send( string $system, string $message, callable $check, int $max_tokens, array $metadata = [], ?array $tool = null ): array|\WP_Error {
-		$choice = PageModelCall::choose( new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
+	public static function send( string $system, string $message, callable $check, int $max_tokens, array $metadata = [], ?array $tool = null, bool $default_model = false ): array|\WP_Error {
+		$choice = PageModelCall::choose( new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier(), $default_model );
 		if ( \is_wp_error( $choice ) ) {
 			return $choice;
 		}

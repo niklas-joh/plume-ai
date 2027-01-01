@@ -24,6 +24,9 @@ setup() {
   mkdir -p "$WORK/plume/assets/samples"
   printf 'x' > "$WORK/plume/assets/samples/cafe.webp"
   printf 'x' > "$WORK/plume/assets/samples/site-setup.webp"
+  for style in clear magazine mosaic showcase sidebar poster; do
+    printf 'x' > "$WORK/plume/assets/samples/design-$style.webp"
+  done
   mkdir -p "$WORK/plume/assets/fonts"
   printf 'x' > "$WORK/plume/assets/fonts/fraunces-latin-600.0a1b2c3d.woff2"
   printf 'x' > "$WORK/plume/assets/fonts/OFL.txt"

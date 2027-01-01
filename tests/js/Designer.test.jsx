@@ -110,6 +110,31 @@ describe( 'DesignerModal', () => {
 		expect( onClose ).toHaveBeenCalled();
 	} );
 
+	it( 'shows what a style looks like when the AI designs it, not only the ready-made one', async () => {
+		apiFetch.mockResolvedValueOnce( CHOICE );
+		await render( {
+			designForMe: {
+				uses_credits: true,
+				examples: { magazine: '/design-magazine.webp' },
+			},
+			onDesign: () => {},
+		} );
+		expect( container.querySelector( 'img[src$=".webp"]' ) ).toBeNull();
+
+		await press( 'Designed for you: example' );
+
+		const image = container.querySelector( 'img[src$=".webp"]' );
+		expect( image.getAttribute( 'src' ) ).toBe( '/design-magazine.webp' );
+		expect( image.alt ).toBe(
+			'An example page designed in the Magazine style'
+		);
+
+		// A style there is no example of shows the ready-made one, with nothing to switch.
+		await act( async () => radios()[ 1 ].click() );
+		expect( button( 'Designed for you: example' ) ).toBeUndefined();
+		expect( container.querySelector( 'img[src$=".webp"]' ) ).toBeNull();
+	} );
+
 	it( 'changes an open page without changing the design for new pages', async () => {
 		apiFetch.mockResolvedValueOnce( CHOICE );
 		const apply = jest.fn().mockResolvedValue();

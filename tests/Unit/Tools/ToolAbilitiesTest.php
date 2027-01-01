@@ -167,9 +167,9 @@ class ToolAbilitiesTest extends TestCase {
 		ToolAbilities::register();
 
 		$this->assertCount( 3, $categories );
-		// The chat tools, and the three abilities chat is not offered.
-		$this->assertCount( count( self::TOOLS ) + 3, $registered );
-		foreach ( [ 'plume/get-page-parts', 'plume/propose-page-changes', 'plume/check-suggestion' ] as $name ) {
+		// The chat tools, and the four abilities chat is not offered.
+		$this->assertCount( count( self::TOOLS ) + 4, $registered );
+		foreach ( [ 'plume/get-page-parts', 'plume/propose-page-changes', 'plume/check-suggestion', 'plume/design-kept-page' ] as $name ) {
 			$this->assertArrayNotHasKey( 'tool', $registered[ $name ]['meta']['plume'] );
 			$this->assertFalse( $registered[ $name ]['meta']['show_in_rest'] );
 		}

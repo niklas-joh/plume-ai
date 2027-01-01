@@ -11,6 +11,7 @@ namespace Plume\PageMake;
 
 use Plume\Content\LayoutGuard;
 use Plume\Content\SaveCheck;
+use Plume\PageKit\DesignedLook;
 use Plume\PageKit\SectionKit;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -29,13 +30,16 @@ final class PageBuilder {
 	 * A list of sections as block content in a design.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<int, mixed>     $sections    Sections in SectionList's shape.
-	 * @param array<string, string> $design      Design settings, from PageLooks::settings().
-	 * @param bool                  $shows_title Whether the theme shows the page title itself.
+	 * @param array<int, mixed>         $sections    Sections in SectionList's shape.
+	 * @param array<string, string>     $design      Design settings, from PageLooks::settings().
+	 * @param bool                      $shows_title Whether the theme shows the page title itself.
+	 * @param array<string, mixed>|null $made    The page's own design, from PageDesigner::of(), in place of a ready-made one.
 	 * @return string|\WP_Error
 	 */
-	public static function draw( array $sections, array $design, bool $shows_title ): string|\WP_Error {
-		return SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], $shows_title );
+	public static function draw( array $sections, array $design, bool $shows_title, ?array $made = null ): string|\WP_Error {
+		$kit = null === $made ? SectionKit::for_look( $design['style'], $design ) : new DesignedLook( $made, $design );
+
+		return $kit->page( [ 'sections' => $sections ], $shows_title );
 	}
 
 	/**

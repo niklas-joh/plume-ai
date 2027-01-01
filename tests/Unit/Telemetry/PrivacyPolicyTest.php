@@ -55,7 +55,8 @@ class PrivacyPolicyTest extends TestCase {
 		$this->assertStringContainsString( 'the image description is sent to that provider with the credentials WordPress holds, and not through Plume', $captured[1] );
 		$this->assertStringContainsString( 'deleted when their account is deleted', $captured[1] );
 		$this->assertStringContainsString( 'sent through the Plume managed service to Cloudflare, whose AI checks the words and makes the picture', $captured[1] );
-		$this->assertSame( 7, substr_count( $captured[1], '<p>' ) );
+		$this->assertStringContainsString( 'is sent through the Plume managed service to Cloudflare, which removes the background, whichever AI the site writes with', $captured[1] );
+		$this->assertSame( 8, substr_count( $captured[1], '<p>' ) );
 	}
 
 	public function test_policy_url_points_at_the_plume_privacy_policy(): void {

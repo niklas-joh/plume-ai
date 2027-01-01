@@ -172,6 +172,7 @@ class ImagesModule {
 		\add_action( 'admin_enqueue_scripts', [ self::class, 'enqueue_assets' ] );
 		\add_action( 'rest_api_init', [ self::class, 'register_routes' ] );
 		\add_action( ImageDrafts::CRON_HOOK, [ ImageDrafts::class, 'purge_expired' ] );
+		BackgroundRemoval::register();
 	}
 
 	/**

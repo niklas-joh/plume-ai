@@ -82,7 +82,7 @@ final class SeoImagePayload {
 				return null;
 			}
 
-			if ( $is_resized_size && in_array( $mime, self::SEND_AS_IS, true ) && (int) filesize( $real ) <= self::MAX_BYTES && ! self::is_turned( $real, $mime ) ) {
+			if ( $is_resized_size && in_array( $mime, self::SEND_AS_IS, true ) && (int) filesize( $real ) <= self::MAX_BYTES && ! ImageMetadata::is_turned( $real, $mime ) ) {
 				$bytes = file_get_contents( $real ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file inside uploads, checked above.
 				if ( false === $bytes ) {
 					return null;
@@ -131,26 +131,6 @@ final class SeoImagePayload {
 
 		$original = \get_attached_file( $attachment_id );
 		return [ is_string( $original ) ? $original : '', false ];
-	}
-
-	/**
-	 * Whether a JPEG is stored sideways or mirrored, with only a tag saying how to show it.
-	 *
-	 * Removing the tag would leave the picture the wrong way up, so such a file
-	 * is rotated by the image editor first.
-	 *
-	 * @since 2.7.0
-	 * @param string $path Absolute path of the image.
-	 * @param string $mime MIME type of the image.
-	 * @return bool
-	 */
-	private static function is_turned( string $path, string $mime ): bool {
-		if ( 'image/jpeg' !== $mime || ! function_exists( 'exif_read_data' ) ) {
-			return false;
-		}
-
-		$exif = @exif_read_data( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Damaged EXIF data raises warnings, as core allows for too.
-		return is_array( $exif ) && (int) ( $exif['Orientation'] ?? 1 ) > 1;
 	}
 
 	/**

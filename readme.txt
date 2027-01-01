@@ -24,7 +24,7 @@ Start free with Plume credits: chat, post drafts, SEO and images need no API key
 * **Change a page by asking**: new wording, opening hours, a button or a new order, with Undo. For the WordPress editor, plus smaller changes to Elementor 3.31+ pages from Plume's chat. Not for Divi or other page builders.
 * **Edit beside your post**: rewrite, shorten or expand any part.
 * **SEO**: titles, descriptions, excerpts and image alt text, from one overview of your posts.
-* **Images**: create a featured image with Plume credits, your own OpenAI or Gemini key, or an AI connected in WordPress 7.0 and later.
+* **Images**: create a featured image with Plume credits, your own OpenAI or Gemini key, or an AI connected in WordPress 7.0 and later, and remove the background from a photo in your Media Library.
 
 = Free and Pro =
 
@@ -34,7 +34,8 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 
 = Your privacy =
 
-* Nothing is sent to Plume unless you choose Plume credits or turn on usage sharing.
+* Nothing is sent to Plume unless you choose Plume credits, turn on usage sharing or connect to remove photo backgrounds.
+* Removing a photo's background sends the photo through Plume's service to Cloudflare, whichever AI you write with.
 * With Plume credits, request statistics, including your domain, are recorded. You can turn them off in Settings.
 * Your content goes to the AI you choose. Chat history stays in your WordPress database, and your own API keys are stored encrypted.
 
@@ -151,9 +152,10 @@ Earlier development history: [CHANGELOG.md on GitHub](https://github.com/niklas-
 
 == External services ==
 
-Plume AI contacts these services only when you use an AI feature, choose Plume credits, turn on usage sharing or follow a Plume Pro link.
+Plume AI contacts these services only when you use an AI feature, remove a photo's background, choose Plume credits, turn on usage sharing or follow a Plume Pro link.
 
 * **Plume managed service** (`plume-proxy.plumewp.workers.dev`): when you choose Plume credits, it receives your site address and the content each request needs, which can include unsaved, draft or private text, to run the AI, and it records usage statistics including your domain, never prompts or replies. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
+* **Background removal** (Plume managed service and Cloudflare Images): when you remove a photo's background, whichever AI you write with, Plume's service receives a copy of the photo without its hidden details, and Cloudflare removes the background. Connecting a site for this sends its address. Plume keeps neither the photo nor the result, and records usage statistics including your domain unless you turn them off. Plume: [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html). Cloudflare: [Terms](https://www.cloudflare.com/terms/), [Privacy policy](https://www.cloudflare.com/privacypolicy/)
 * **Usage sharing** (optional, same service): if you agree, it receives details of your setup, feature use and AI request results under a random ID, never your site address or content, so that Plume can be fixed and improved. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
 * **Anthropic**: receives your prompt and the content it needs when you write with Claude through your key, WordPress or Plume. [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy)
 * **OpenAI**: receives your prompt and the content it needs when you write with your own key, or make images with your key or through WordPress. [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy)

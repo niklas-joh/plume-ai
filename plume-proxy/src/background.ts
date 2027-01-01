@@ -257,9 +257,7 @@ export function unavailable(): {
 }
 
 /**
- * Read a request body while counting bytes, and stop at the limit. A chunked
- * body has no Content-Length, so reading it whole before measuring it would not
- * bound memory.
+ * The text of a request body, read with `readBytesLimited()`.
  *
  * @since NEXT_VERSION
  * @param {Request} request  Incoming request.
@@ -270,8 +268,26 @@ export async function readBodyLimited(
 	request: Request,
 	maxBytes: number
 ): Promise< string | null > {
+	const bytes = await readBytesLimited( request, maxBytes );
+	return bytes === null ? null : new TextDecoder().decode( bytes );
+}
+
+/**
+ * Read a request body while counting bytes, and stop at the limit. A chunked
+ * body has no Content-Length, so reading it whole before measuring it would not
+ * bound memory.
+ *
+ * @since NEXT_VERSION
+ * @param {Request} request  Incoming request.
+ * @param {number}  maxBytes Largest body to accept.
+ * @return {Promise<Uint8Array | null>} The body, or null when it is larger than the limit.
+ */
+export async function readBytesLimited(
+	request: Request,
+	maxBytes: number
+): Promise< Uint8Array | null > {
 	if ( request.body === null ) {
-		return '';
+		return new Uint8Array();
 	}
 	const reader = request.body.getReader();
 	const chunks: Uint8Array[] = [];
@@ -294,5 +310,5 @@ export async function readBodyLimited(
 		joined.set( chunk, offset );
 		offset += chunk.byteLength;
 	}
-	return new TextDecoder().decode( joined );
+	return joined;
 }

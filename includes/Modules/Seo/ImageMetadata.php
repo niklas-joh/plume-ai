@@ -56,6 +56,27 @@ final class ImageMetadata {
 	}
 
 	/**
+	 * Whether a JPEG is stored sideways or mirrored, with only a tag saying how to show it.
+	 *
+	 * Removing the tag would leave the picture the wrong way up, so such a file
+	 * is rotated by the image editor first.
+	 *
+	 * @since 2.7.0
+	 * @since NEXT_VERSION Moved from SeoImagePayload, for BackgroundRemoval too.
+	 * @param string $path Absolute path of the image.
+	 * @param string $mime MIME type of the image.
+	 * @return bool
+	 */
+	public static function is_turned( string $path, string $mime ): bool {
+		if ( 'image/jpeg' !== $mime || ! function_exists( 'exif_read_data' ) ) {
+			return false;
+		}
+
+		$exif = @exif_read_data( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Damaged EXIF data raises warnings, as core allows for too.
+		return is_array( $exif ) && (int) ( $exif['Orientation'] ?? 1 ) > 1;
+	}
+
+	/**
 	 * Keep a JPEG's picture segments up to the first end of image marker.
 	 *
 	 * Anything after that marker (extra pictures, vendor trailers) is dropped.

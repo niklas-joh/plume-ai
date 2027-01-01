@@ -816,8 +816,15 @@ test( 'whatever a held script imports is held too', () => {
 test( 'claude-cleared lets a T2 PR merge, unless the owner must', () => {
 	const labels = [ 'risk:t2', 'claude-cleared' ];
 	const credits = [ 'plume-proxy/src/credits.ts' ];
-	assert.equal( run( { labels, files: credits, cleared: true } ).autoMerge, true );
-	for ( const held of [ 'needs-owner', 'release-pending', 'agent:blocked' ] ) {
+	assert.equal(
+		run( { labels, files: credits, cleared: true } ).autoMerge,
+		true
+	);
+	for ( const held of [
+		'needs-owner',
+		'release-pending',
+		'agent:blocked',
+	] ) {
 		const v = run( {
 			labels: [ ...labels, held ],
 			files: credits,
@@ -825,7 +832,10 @@ test( 'claude-cleared lets a T2 PR merge, unless the owner must', () => {
 		} );
 		assert.equal( v.autoMerge, false, held );
 	}
-	assert.equal( run( { labels, incomplete: true, cleared: true } ).autoMerge, false );
+	assert.equal(
+		run( { labels, incomplete: true, cleared: true } ).autoMerge,
+		false
+	);
 } );
 
 test( 'claude-cleared never unlocks rules, gates, release or secret files', () => {
@@ -885,19 +895,19 @@ test( 'a claude-cleared label stops counting after a push or from a fork', () =>
 		created_at: at( time ),
 		label: { name: 'claude-cleared' },
 	} );
-	const base = {
+	const valid = {
 		events: [ label( '10:05' ) ],
 		suites: [ { created_at: at( '10:00' ) } ],
 		headRepo: 'o/r',
 		repo: 'o/r',
 	};
-	assert.equal( clearanceCurrent( base ), true );
+	assert.equal( clearanceCurrent( valid ), true );
 	for ( const change of [
 		{ suites: [ { created_at: at( '10:10' ) } ] },
 		{ headRepo: 'fork/r' },
 		{ events: [] },
 		{ suites: [] },
 	] ) {
-		assert.equal( clearanceCurrent( { ...base, ...change } ), false );
+		assert.equal( clearanceCurrent( { ...valid, ...change } ), false );
 	}
 } );

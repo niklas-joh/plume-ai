@@ -28,7 +28,7 @@
  * checks out or executes PR code.
  *
  * Usage: node merge-gate.mjs <pr-number> [--scheduled]
- *        --scheduled: the cron pass; skips draft, held (risk:t2, needs-owner,
+ *        --scheduled: the cron pass; skips draft, held (risk:t2 unless cleared, needs-owner,
  *        agent:blocked), stale (14 days) and already timed-out PRs
  * Env:   GITHUB_TOKEN (statuses:write, read PRs/issues/checks), GITHUB_REPOSITORY,
  *        AUTO_MERGE_TOKEN (optional; a PAT so the merge triggers downstream workflows
@@ -576,9 +576,15 @@ export function evaluate( pr ) {
 		return res( 'failure', 'Held for the owner: owner reviews and merges' );
 	}
 	// A file list that may be short could hide an owner path, so no label clears it.
+	if ( tier === 't2' && pr.incomplete ) {
+		return res(
+			'failure',
+			'Held for the owner: not every changed file could be listed'
+		);
+	}
 	if (
 		tier === 't2' &&
-		( pr.incomplete || ! labels.has( CLEARED_LABEL ) || pr.cleared !== true )
+		( ! labels.has( CLEARED_LABEL ) || pr.cleared !== true )
 	) {
 		return res(
 			'failure',

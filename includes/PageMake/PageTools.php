@@ -87,9 +87,10 @@ final class PageTools {
 	 * How to write the page, given to the model once it is making one.
 	 *
 	 * @since NEXT_VERSION
+	 * @param int $user_id The person chatting.
 	 * @return string
 	 */
-	private static function rules(): string {
+	private static function rules( int $user_id ): string {
 		$rules = [
 			'Nothing is written yet. Call plan_page again with title, analysis, sections and to_check, following these rules.',
 			SectionList::guide(),
@@ -98,6 +99,7 @@ final class PageTools {
 			SectionList::field_shapes(),
 			'If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.',
 			ThemePages::title_rule(),
+			PageDesigner::offered( $user_id ) ? DesignFeels::suggestion_rule() : '',
 		];
 		// Without this the tones read as light or dark the other way round from what the person sees.
 		if ( ThemeColours::dark() ) {
@@ -130,7 +132,7 @@ final class PageTools {
 		if ( $from <= 0 && '' === $address && empty( $args['sections'] ) ) {
 			return [
 				'status' => 'page_rules',
-				'rules'  => self::rules(),
+				'rules'  => self::rules( $user_id ),
 			];
 		}
 		// A new version is named after its page when the model gives no usable name.
@@ -196,9 +198,13 @@ final class PageTools {
 				];
 		}
 
+		// Where another request wrote the page, only that one read what the business is.
+		$written   = $site ?? $version;
+		$suggested = DesignFeels::suggested( null === $written ? $args['suggested_feel'] ?? '' : $written['suggested_feel'] );
+
 		// A new version of a light page stays light.
 		$light = DesignSettings::light( $args ) || ( $from > 0 && PageSource::light( $from ) );
-		$id    = PageList::add( $user_id, $title, (array) $sections, self::checks( $to_check, $content ), $light, $site['host'] ?? $version['from_site'] ?? '' );
+		$id    = PageList::add( $user_id, $title, (array) $sections, self::checks( $to_check, $content ), $light, $site['host'] ?? $version['from_site'] ?? '', $suggested );
 
 		$result = [
 			'status'   => 'page_ready',

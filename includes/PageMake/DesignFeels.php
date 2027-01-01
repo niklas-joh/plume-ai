@@ -37,24 +37,27 @@ final class DesignFeels {
 	private const FONTS = 'assets/samples/fonts/';
 
 	/**
-	 * Every look by its ID. `fonts` is heading then body, by their Google Fonts names. `sample`
-	 * draws the example: `corners` as the designer's setting takes it, background and words for each
-	 * tone in the order plain, soft, strong and accent, the two font files with the heading's weight,
-	 * and CSS with `%%SCOPE%%` where the page's content is named.
+	 * Every look by its ID. `suits` names the kinds of business it suits, for the AI. `fonts` is
+	 * heading then body, by their Google Fonts names. `sample` draws the example: `corners` as the
+	 * designer's setting takes it, background and words for each tone in the order plain, soft, strong
+	 * and accent, the two font files with the heading's weight, and CSS with `%%SCOPE%%` where the
+	 * page's content is named.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array<string, array{name: string, text: string, fonts: string[], sample: array<string, mixed>}>
+	 * @return array<string, array{name: string, suits: string, text: string, fonts: string[], sample: array<string, mixed>}>
 	 */
 	public static function all(): array {
 		return [
 			self::THEME    => [
 				'name'   => \__( 'My theme', 'plume' ),
+				'suits'  => '',
 				'text'   => '',
 				'fonts'  => [],
 				'sample' => [],
 			],
 			'professional' => [
 				'name'   => \__( 'Professional', 'plume' ),
+				'suits'  => 'accountants, clinics, advisers',
 				'text'   => 'Professional: calm, clear and trustworthy, like a good practice or advisory firm. White and a pale neutral, one deep steady colour and dark ink. Firm headings of moderate size in bold, thin quiet lines, small corners of about 6px, even spacing. No decoration, no slang, nothing tilted.',
 				'fonts'  => [ 'Public Sans', 'Public Sans' ],
 				'sample' => [
@@ -67,6 +70,7 @@ final class DesignFeels {
 			],
 			'stylish'      => [
 				'name'   => \__( 'Stylish', 'plume' ),
+				'suits'  => 'fashion, hotels, interiors',
 				'text'   => 'Stylish: a fashion house or a fine hotel. High contrast between thick and thin letters, very large light headlines with one part in italic, small widely spaced capitals for labels. Restrained colour: ivory, near black and one muted, unexpected tone. Hairlines, square corners, a great deal of air, buttons as a thin outline or an underlined word.',
 				'fonts'  => [ 'Bodoni Moda', 'Jost' ],
 				'sample' => [
@@ -79,6 +83,7 @@ final class DesignFeels {
 			],
 			'playful'      => [
 				'name'   => \__( 'Playful', 'plume' ),
+				'suits'  => 'nurseries, toy shops, cafés',
 				'text'   => "Playful: a cartoon or a children's book. Fat round letters, bright cheerful colours, thick dark outlines of 3px to 4px around things with a solid offset shadow (box-shadow with no blur), very round corners, circles and blobs drawn with radial-gradient and ::before, a few things tilted by 1 to 3 degrees with transform:rotate(), buttons like fat pills that move a little when pointed at.",
 				'fonts'  => [ 'Bagel Fat One', 'Nunito' ],
 				'sample' => [
@@ -91,6 +96,7 @@ final class DesignFeels {
 			],
 			'painted'      => [
 				'name'   => \__( 'Painted', 'plume' ),
+				'suits'  => 'bakeries, crafts, florists',
 				'text'   => 'Painted: made by hand with a brush and watercolour on paper. Warm paper colour and washed, slightly uneven colour laid on in layers with several soft radial-gradients, wobbly edges with uneven border-radius such as 255px 15px 225px 15px / 15px 225px 15px 255px on every shape and picture, brush strokes under headings with ::after, lettering by brush. Nothing perfectly straight, no hard black, no crisp shadow.',
 				'fonts'  => [ 'Caveat Brush', 'Karla' ],
 				'sample' => [
@@ -103,6 +109,7 @@ final class DesignFeels {
 			],
 			'strict'       => [
 				'name'   => \__( 'Strict', 'plume' ),
+				'suits'  => 'architects, printers, events',
 				'text'   => 'Strict: a Swiss timetable. White, black and one single signal colour, used sparingly. One typeface, everything set flush left on a visible grid, thin black lines of 1px to 2px, square corners, figures lined up in columns (font-variant-numeric tabular-nums), small bold labels. No shadows, no gradients, no rounded corners, no decoration at all.',
 				'fonts'  => [ 'Archivo', 'Archivo' ],
 				'sample' => [
@@ -115,6 +122,7 @@ final class DesignFeels {
 			],
 			'solid'        => [
 				'name'   => \__( 'Solid', 'plume' ),
+				'suits'  => 'gyms, breweries, music',
 				'text'   => 'Solid: cut from one block of stone. One dark colour family for the whole page in a few close shades, with pale words. Enormous heavy headings, big solid masses that press against each other, square corners, no outlines, no thin lines, no small ornaments. Pictures darkened and drained of colour with filter so that they belong to the block. Silent and heavy.',
 				'fonts'  => [ 'Dela Gothic One', 'Archivo' ],
 				'sample' => [
@@ -127,6 +135,7 @@ final class DesignFeels {
 			],
 			'colourful'    => [
 				'name'   => \__( 'Colourful', 'plume' ),
+				'suits'  => 'markets, festivals, food',
 				'text'   => 'Colourful: a market on a sunny day. Every part has a colour of its own: strong, saturated and different from its neighbour, with words in a deep shade or white. Use all four colours of the palette at full strength and strong mixes of them, side by side. Flat colour, clean edges, corners of 16px or so, bold friendly headings. No white page, no grey, no outlines, no tilting.',
 				'fonts'  => [ 'Bricolage Grotesque', 'Bricolage Grotesque' ],
 				'sample' => [
@@ -148,6 +157,34 @@ final class DesignFeels {
 	 */
 	public static function ids(): array {
 		return array_keys( self::all() );
+	}
+
+	/**
+	 * What the AI writing a page is told, so that it can name the look that suits the business.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function suggestion_rule(): string {
+		$looks = [];
+		foreach ( self::all() as $id => $feel ) {
+			if ( '' !== $feel['suits'] ) {
+				$looks[] = "{$id} ({$feel['suits']})";
+			}
+		}
+
+		return 'If one of these looks clearly suits the kind of business the page is for, send its name in suggested_feel, otherwise leave that out: ' . implode( ', ', $looks ) . '.';
+	}
+
+	/**
+	 * The look an AI suggested, when it is one that can be marked.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $sent What the AI sent.
+	 * @return string One of ids() other than the theme's own, or ''.
+	 */
+	public static function suggested( mixed $sent ): string {
+		return self::THEME !== $sent && in_array( $sent, self::ids(), true ) ? (string) $sent : '';
 	}
 
 	/**

@@ -241,6 +241,8 @@ final class PagesRestController {
 				// What the person may leave to the design, besides the colours.
 				'fonts'        => DesignFonts::available( \get_current_user_id() ),
 				'header'       => ThemePages::can_drop_header( \get_current_user_id() ) && '' !== PageDesigner::first_title( (array) $lookup['sections'] ),
+				// The look to mark, where the page's writer named one.
+				'suggested'    => (string) ( $lookup['suggested_feel'] ?? '' ),
 			];
 		}
 

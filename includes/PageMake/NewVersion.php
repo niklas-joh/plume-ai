@@ -120,14 +120,15 @@ final class NewVersion {
 		}
 
 		return [
-			'sections'   => (array) $sent['result']['sections'],
-			'to_check'   => $sent['result']['to_check'] ?? [],
-			'from'       => \wp_strip_all_tags( $post->post_title ),
-			'synced'     => (bool) preg_match( '/<!--\s+wp:block\s/', $content ),
-			'shortcodes' => $read['cut'],
-			'credits'    => $sent['credits'],
+			'sections'       => (array) $sent['result']['sections'],
+			'to_check'       => $sent['result']['to_check'] ?? [],
+			'from'           => \wp_strip_all_tags( $post->post_title ),
+			'synced'         => (bool) preg_match( '/<!--\s+wp:block\s/', $content ),
+			'shortcodes'     => $read['cut'],
+			'credits'        => $sent['credits'],
 			// A new version of a page made from a website still holds that website's words.
-			'from_site'  => (string) \get_post_meta( $post->ID, PageMaker::FROM_SITE, true ),
+			'from_site'      => (string) \get_post_meta( $post->ID, PageMaker::FROM_SITE, true ),
+			'suggested_feel' => $sent['result']['suggested_feel'] ?? '',
 		];
 	}
 
@@ -157,7 +158,16 @@ final class NewVersion {
 				return \is_wp_error( $built ) ? $built : $input;
 			},
 			self::MAX_TOKENS,
-			$metadata
+			$metadata,
+			// This writer is the one that reads what the page is about, so it names the look that suits it.
+			PageRequest::tool(
+				PageDesigner::offered( \get_current_user_id() ) ? [
+					'suggested_feel' => [
+						'type'        => 'string',
+						'description' => DesignFeels::suggestion_rule(),
+					],
+				] : []
+			)
 		);
 	}
 

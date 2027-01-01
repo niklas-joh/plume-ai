@@ -166,6 +166,51 @@ class DesignForMeTest extends IntegrationTestCase {
 		return $result['id'];
 	}
 
+	public function test_the_look_that_suits_the_business_is_marked_on_the_card(): void {
+		$rules = ( new PageTools() )->plan( [], get_current_user_id() )['rules'];
+		$this->assertStringContainsString( 'painted (bakeries, crafts, florists)', $rules );
+
+		$this->assertSame( 'painted', $this->marked( 'painted' ) );
+		// The theme's own look is no suggestion, and neither is a name Plume does not know.
+		$this->assertSame( '', $this->marked( 'theme' ) );
+		$this->assertSame( '', $this->marked( 'gothic' ) );
+		$this->assertSame( '', $this->marked( [ 'painted' ] ) );
+	}
+
+	public function test_no_look_is_suggested_where_design_it_for_me_is_off(): void {
+		add_filter( 'plume_page_design_enabled', '__return_false' );
+
+		$rules = ( new PageTools() )->plan( [], get_current_user_id() )['rules'];
+
+		$this->assertStringNotContainsString( 'suggested_feel', $rules );
+	}
+
+	/**
+	 * The look a card marks, for a page written with this one named as suiting the business.
+	 *
+	 * @param mixed $named What the AI sent.
+	 * @return string
+	 */
+	private function marked( mixed $named ): string {
+		$id = ( new PageTools() )->plan(
+			[
+				'title'          => 'Our bakery',
+				'sections'       => [
+					[
+						'type'  => 'text',
+						'tone'  => 'plain',
+						'title' => 'Bread',
+						'text'  => 'Every morning.',
+					],
+				],
+				'suggested_feel' => $named,
+			],
+			get_current_user_id()
+		)['id'];
+
+		return $this->rest_do( 'GET', "/plume/v1/pages/{$id}" )->get_data()['design_for_me']['suggested'];
+	}
+
 	/**
 	 * Ask for a design.
 	 *

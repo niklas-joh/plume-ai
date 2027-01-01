@@ -95,7 +95,7 @@ final class SitePage {
 	 * @since NEXT_VERSION
 	 * @param string $asked   The address the AI named.
 	 * @param string $request What the person asked, as typed.
-	 * @return array{sections: array<int, mixed>, to_check: array<int, mixed>, host: string, cut: bool, credits: int}|array{error: string, credits: int}
+	 * @return array{sections: array<int, mixed>, to_check: array<int, mixed>, host: string, cut: bool, credits: int, suggested_feel: mixed}|array{error: string, credits: int}
 	 *         `cut` is whether only the first part of the page was read.
 	 */
 	public static function write( string $asked, string $request ): array {
@@ -153,11 +153,12 @@ final class SitePage {
 		$to_check = \is_array( $sent['result']['to_check'] ?? null ) ? $sent['result']['to_check'] : [];
 
 		return [
-			'sections' => $mended['sections'],
-			'to_check' => array_merge( $mended['to_check'], $to_check ),
-			'host'     => $host,
-			'cut'      => $cut,
-			'credits'  => $sent['credits'],
+			'sections'       => $mended['sections'],
+			'to_check'       => array_merge( $mended['to_check'], $to_check ),
+			'host'           => $host,
+			'cut'            => $cut,
+			'credits'        => $sent['credits'],
+			'suggested_feel' => $sent['result']['suggested_feel'] ?? '',
 		];
 	}
 

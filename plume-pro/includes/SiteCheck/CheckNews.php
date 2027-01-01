@@ -173,6 +173,12 @@ final class CheckNews {
 			return;
 		}
 
+		// Beside an older Plume AI nothing outside can be asked again, and asking would take findings off the list.
+		if ( ! Api::supports( 'web.request' ) ) {
+			self::drop_unconfirmed();
+			return;
+		}
+
 		// Counted before the work, so a go that dies every time still ends.
 		if ( $news['tries'] >= self::TRIES ) {
 			self::tell( $switches['user'] );

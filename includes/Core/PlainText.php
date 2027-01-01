@@ -23,7 +23,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Still changed, as core does it: a "<" followed by anything else, such as a letter, is
  * treated as the start of a tag ("x<y && z" comes back encoded), and "%" followed by two
- * hex digits is removed.
+ * hex digits is removed, except inside a web address. A browser copies an address with
+ * letters such as "å" in that form, and without them it leads somewhere else.
  *
  * @since 2.7.0
  */
@@ -34,6 +35,11 @@ final class PlainText {
 	 * so that typed text cannot pose as one.
 	 */
 	private const STAND_IN = "\u{E000}";
+
+	/**
+	 * Stands in for a set-aside "%", in the same way.
+	 */
+	private const PERCENT = "\u{E001}";
 
 	/**
 	 * Sanitise text that may run over several lines.
@@ -58,7 +64,7 @@ final class PlainText {
 	}
 
 	/**
-	 * Replace each "<" that cannot start a tag with the stand-in.
+	 * Replace each "<" that cannot start a tag, and each "%" in a web address, with a stand-in.
 	 *
 	 * A run such as "<<" counts only when what follows the whole run cannot start a tag.
 	 * Invalid UTF-8 is refused first: taking the stand-in out of broken bytes can join
@@ -69,7 +75,12 @@ final class PlainText {
 	 */
 	private static function set_aside( mixed $value ): string {
 		$text = is_scalar( $value ) ? (string) $value : '';
-		$text = 1 === preg_match( '//u', $text ) ? str_replace( self::STAND_IN, '', $text ) : '';
+		$text = 1 === preg_match( '//u', $text ) ? str_replace( [ self::STAND_IN, self::PERCENT ], '', $text ) : '';
+		$text = (string) preg_replace_callback(
+			'~(?:https?://|(?:[\p{L}\p{N}\-]+\.)+\p{L}{2,}/)[^\s<>"\']*~iu',
+			static fn( array $address ): string => str_replace( '%', self::PERCENT, $address[0] ),
+			$text
+		);
 
 		return (string) preg_replace_callback(
 			'/<+(?=[\s0-9=\-]|$)/',
@@ -79,12 +90,12 @@ final class PlainText {
 	}
 
 	/**
-	 * Put each set-aside "<" back.
+	 * Put each set-aside sign back.
 	 *
 	 * @param string $text Sanitised text.
 	 * @return string
 	 */
 	private static function restore( string $text ): string {
-		return str_replace( self::STAND_IN, '<', $text );
+		return str_replace( [ self::STAND_IN, self::PERCENT ], [ '<', '%' ], $text );
 	}
 }

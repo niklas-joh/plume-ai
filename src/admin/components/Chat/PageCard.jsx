@@ -366,6 +366,15 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 							) }
 						</p>
 					) }
+					{ card.from_site && (
+						<p className="plume-page-card__note">
+							{ sprintf(
+								/* translators: %s: a website's host, such as example.com. */
+								__( 'Words from %s', 'plume' ),
+								card.from_site
+							) }
+						</p>
+					) }
 					<p className="plume-page-card__note">
 						{ sprintf(
 							/* translators: %d: number of sections on the page. */

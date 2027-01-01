@@ -93,6 +93,19 @@ class PageReaderTest extends IntegrationTestCase {
 		);
 	}
 
+	public function test_a_tel_link_adds_the_phone_number(): void {
+		$html  = '<html><body><main><p><a href="tel:+44%201234%20567890">Call us</a></p></main></body></html>';
+		$words = PageWords::from_html( $html );
+		$this->assertSame( 'Call us (+44 1234 567890)', $words );
+	}
+
+	public function test_an_unclosed_contact_link_is_flushed_when_a_new_one_opens(): void {
+		$html  = '<html><body><main><p><a href="tel:+1">call us<a href="mailto:a@b.com">email us</a></p></main></body></html>';
+		$words = PageWords::from_html( $html );
+		$this->assertStringContainsString( '(+1)', $words );
+		$this->assertStringContainsString( '(a@b.com)', $words );
+	}
+
 	public function test_a_redirect_is_followed_only_within_the_same_site(): void {
 		$this->sites['https://hilltop.example.com/']          = [ 301, [ 'location' => 'https://www.hilltop.example.com/home' ], '' ];
 		$this->sites['https://www.hilltop.example.com/home'] = [ 200, [], self::page( self::long() ) ];

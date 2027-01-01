@@ -92,6 +92,9 @@ final class PageWords {
 
 			if ( 'A' === $tag ) {
 				if ( ! $closer ) {
+					if ( '' !== $contact ) {
+						$text .= str_ends_with( rtrim( $text ), $contact ) ? '' : " ({$contact})";
+					}
 					$contact = self::contact( (string) $tags->get_attribute( 'href' ) );
 				} elseif ( '' !== $contact ) {
 					// Not said twice where the link's words are the address itself.

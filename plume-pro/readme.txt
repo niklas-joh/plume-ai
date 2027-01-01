@@ -86,7 +86,7 @@ Start a new site with a guided setup, give your existing site a fresh look, and 
 
 * Approve any post still waiting for review before you update, as the update removes those left in the old review list.
 * Get a richer mix of openings, picture sections and cards in the Magazine and Mosaic designs, each arranged to suit the layout.
-* Choose from six page designs, each with its own layout: Clear, Magazine, Mosaic, Showcase with pictures from edge to edge, Sidebar with a coloured rail beside your words, and Poster with very large type.
+* Choose from six ready-made page designs, each with its own layout: Clear, Magazine, Mosaic, Showcase with pictures from edge to edge, Sidebar with a coloured rail beside your words, and Poster with very large type.
 * Open a planned post in the editor, ask for changes in the chat beside it, and schedule it for the day you choose.
 * Check your site every month and receive an email when new broken links or pages without a search description appear.
 * Find links that lead nowhere and pages without a search description, put them right together, and restore everything with one press.
@@ -103,6 +103,7 @@ Start a new site with a guided setup, give your existing site a fresh look, and 
 * See your calendar, your weekly plan and all items waiting for review side by side in one screen.
 * See when version 3.0 is planned, at the end of January 2027, and start getting ready at your own pace.
 * Enjoy a warm, clear new look across all your Plume screens.
+* See pictures of what Plume Pro does in its plugin details window.
 
 **Bug fixes**
 

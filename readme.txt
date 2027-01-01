@@ -20,7 +20,7 @@ Start free with Plume credits: chat, post drafts, SEO and images need no API key
 
 * **Chat** that knows your site and can search your content.
 * **Write a post** from a topic or your notes, and review it before it is saved.
-* **Create a page** in your theme's look, ready in the WordPress editor. Or give the address of a page on your old website, and Plume writes a new one from its words.
+* **Create a page** in your theme's look, ready in the WordPress editor. Choose one of six ready-made designs, or let Plume design the page for you on WordPress 7.0 and later. Or give the address of a page on your old website, and Plume writes a new one from its words.
 * **Change a page by asking**: new wording, opening hours, a button or a new order, with Undo. For the WordPress editor, plus smaller changes to Elementor 3.31+ pages from Plume's chat. Not for Divi or other page builders.
 * **Edit beside your post**: rewrite, shorten or expand any part.
 * **SEO**: titles, descriptions, excerpts and image alt text, from one overview of your posts.
@@ -87,7 +87,7 @@ At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To 
 
 = NEXT_VERSION =
 
-Make pages in new designs, create featured images with your Plume credits, and open your site to AI apps like Claude Desktop.
+Have Plume design pages in the layout and look you choose, create pictures with your Plume credits, and use AI apps like Claude Desktop on your site.
 
 * **Chat**: *New*: See every page change in your own theme right beside the chat, then apply it from there without leaving Plume.
 * **Chat**: *New*: Check a proposed post change in the panel beside the chat while keeping the conversation going.
@@ -131,8 +131,10 @@ Make pages in new designs, create featured images with your Plume credits, and o
 * **AI services**: *Fix*: See clearly when the AI connected in WordPress cannot answer, with a pointer to where you can check it.
 * **Settings**: *New*: Find Plume straight from the Plugins screen, alongside the rest of your site's tools.
 * **Settings**: *New*: See when version 3.0 is planned, at the end of January 2027, and start getting ready at your own pace.
-* **General**: *New*: Let Plume design a new page for you, in one of six styles or as a surprise, on WordPress 7.0 and up.
-* **General**: *New*: Choose from six page designs, each with its own layout: Clear, Magazine, Mosaic, Showcase with pictures from edge to edge, Sidebar with a coloured rail beside your words, and Poster with very large type.
+* **General**: *New*: Let Plume design a new page for you on WordPress 7.0 and up: pick one of six layouts and one of eight looks, such as Professional, Playful or Painted, or ask for a surprise.
+* **General**: *New*: Choose new fonts, or a page without your header and footer, when Plume designs it for you.
+* **General**: *New*: Give chat the address of a page on your old website, or paste its words, and get a new page written from them.
+* **General**: *New*: Choose from six ready-made page designs, each with its own layout: Clear, Magazine, Mosaic, Showcase with pictures from edge to edge, Sidebar with a coloured rail beside your words, and Poster with very large type.
 * **General**: *New*: Find Plume AI under its new name, Plume AI Agent, your assistant that writes posts, builds pages and handles SEO when you ask.
 * **General**: *New*: Decide who on your site can use Plume, from every contributor to administrators only.
 * **General**: *New*: Review a change on its card before it is saved when Plume has opened another person's post, even with Approve all turned on.

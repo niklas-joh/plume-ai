@@ -58,7 +58,7 @@ final class DesignFonts {
 	public static function ready(): bool {
 		$folder = \wp_get_font_dir();
 
-		return [] !== self::families() && \wp_mkdir_p( $folder['path'] ) && \wp_is_writable( $folder['path'] );
+		return [] !== self::listed_families() && \wp_mkdir_p( $folder['path'] ) && \wp_is_writable( $folder['path'] );
 	}
 
 	/**
@@ -111,7 +111,7 @@ final class DesignFonts {
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function families(): array {
+	private static function listed_families(): array {
 		$data = self::collection()?->get_data();
 
 		return is_array( $data ) ? (array) ( $data['font_families'] ?? [] ) : [];
@@ -143,7 +143,7 @@ final class DesignFonts {
 	 */
 	private static function install( string $name ): ?string {
 		$listed = null;
-		foreach ( self::families() as $family ) {
+		foreach ( self::listed_families() as $family ) {
 			if ( strtolower( (string) ( $family['font_family_settings']['name'] ?? '' ) ) === $name ) {
 				$listed = $family['font_family_settings'];
 				break;

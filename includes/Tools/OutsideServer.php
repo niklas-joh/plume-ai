@@ -132,6 +132,7 @@ final class OutsideServer {
 		\add_action( 'plugins_loaded', [ self::class, 'look_for_plugin' ], 99 );
 		\add_action( 'mcp_adapter_init', [ self::class, 'register' ] );
 		OutsideApps::register_hooks();
+		OutsideSignIn::register_hooks();
 	}
 
 	/**
@@ -194,7 +195,7 @@ final class OutsideServer {
 	 * What the Settings screen needs to connect an app, for the person asking.
 	 *
 	 * @since 2.8.0
-	 * @return array{ready: bool, address: string, password_url: string, install_url: string}
+	 * @return array{ready: bool, address: string, password_url: string, install_url: string, sign_in: bool}
 	 */
 	public static function how_to_connect(): array {
 		$install = 'plugin-install.php?tab=plugin-information&plugin=mcp-adapter';
@@ -210,6 +211,8 @@ final class OutsideServer {
 			'install_url'  => \current_user_can( 'install_plugins' )
 				? ( \is_multisite() ? \network_admin_url( $install ) : \admin_url( $install ) )
 				: '',
+			// Whether Claude on the web and phone can sign in through the site.
+			'sign_in'      => OutsideSignIn::supported() && \wp_is_application_passwords_available_for_user( \get_current_user_id() ),
 		];
 	}
 
@@ -250,7 +253,28 @@ final class OutsideServer {
 	 * @return bool
 	 */
 	public static function allowed(): bool {
-		return Access::allows() && \current_user_can( 'edit_posts' );
+		return self::allows_user( \get_current_user_id() );
+	}
+
+	/**
+	 * Whether a person may use the server at all.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id The person.
+	 * @return bool
+	 */
+	public static function allows_user( int $user_id ): bool {
+		return Access::allows( $user_id ) && \user_can( $user_id, 'edit_posts' );
+	}
+
+	/**
+	 * Whether WordPress's MCP plugin is here to serve the address.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function is_ready(): bool {
+		return self::$ready;
 	}
 
 	/**

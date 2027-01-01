@@ -99,6 +99,9 @@ $plume_uninstall_site = static function (): void {
 	// failed messages.meta upgrade waits to retry.
 	delete_transient( 'plume_db_upgrade_retry' );
 
+	// Codes waiting to be swapped for a sign-in (literal prefix: the plugin autoloader is not loaded here).
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_plume_oauth_code_' ) . '%', $wpdb->esc_like( '_transient_timeout_plume_oauth_code_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
 	// RegionRefusal::TRANSIENT (literal: the plugin autoloader is not loaded here), set while the
 	// managed service has refused the site's region.
 	delete_transient( 'plume_region_unsupported' );
@@ -127,6 +130,20 @@ if ( is_multisite() ) {
 	}
 } else {
 	$plume_uninstall_site();
+}
+
+/*
+ * The application passwords made when Claude signed in through the site, which nobody else can use
+ * without Plume. Passwords a person made themselves stay. The value is OutsideKeys::APP_ID.
+ */
+$plume_app_id  = '3f0b7c9e-6a52-4d8b-9c1f-2e7a5b4d8c63';
+$plume_holders = $wpdb->get_col( $wpdb->prepare( "SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_application_passwords' AND meta_value LIKE %s", '%' . $wpdb->esc_like( $plume_app_id ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+foreach ( $plume_holders as $plume_holder ) {
+	foreach ( WP_Application_Passwords::get_user_application_passwords( (int) $plume_holder ) as $plume_password ) {
+		if ( $plume_password['app_id'] === $plume_app_id ) {
+			WP_Application_Passwords::delete_application_password( (int) $plume_holder, $plume_password['uuid'] );
+		}
+	}
 }
 
 // User meta is one table for the whole install, so it is cleaned once.

@@ -283,6 +283,7 @@ describe( 'FeaturesTab', () => {
 			password_url:
 				'https://example.test/wp-admin/authorize-application.php',
 			install_url: '',
+			sign_in: true,
 		};
 		const appsSwitch = () =>
 			container.querySelector( '.plume-other-ai-apps input' );
@@ -308,6 +309,22 @@ describe( 'FeaturesTab', () => {
 			expect(
 				container.querySelector( `a[href="${ server.password_url }"]` )
 			).not.toBeNull();
+		} );
+
+		it( 'offers Claude on the web only where it can sign in', async () => {
+			const claude = 'a[href="https://claude.ai/customize/connectors"]';
+			await render( {
+				other_ai_apps: true,
+				other_ai_apps_server: server,
+			} );
+			expect( container.querySelector( claude ) ).not.toBeNull();
+
+			await render( {
+				other_ai_apps: true,
+				other_ai_apps_server: { ...server, sign_in: false },
+			} );
+			expect( container.querySelector( claude ) ).toBeNull();
+			expect( container.textContent ).toContain( 'needs HTTPS' );
 		} );
 
 		it( 'lets the person choose which of their apps may approve', async () => {

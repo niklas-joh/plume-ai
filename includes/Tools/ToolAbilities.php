@@ -13,6 +13,7 @@ use Plume\Core\Access;
 use Plume\PageEdit\PageChangeTools;
 use Plume\PageEdit\PageEditing;
 use Plume\PageKit\SectionList;
+use Plume\PageMake\PageDesigner;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 
@@ -293,10 +294,46 @@ final class ToolAbilities {
 			],
 		];
 
+		// What the "Design it for me" button does, for a page chat has written.
+		$design = [
+			'name'            => PageDesigner::ABILITY,
+			'label'           => \__( 'Design a new page', 'plume' ),
+			'description'     => 'Have Plume\'s AI design a page Plume has written, in a style or as it likes. It uses the site\'s credits.',
+			'parameters'      => [
+				'properties' => [
+					'page'         => [
+						'type'        => 'string',
+						'description' => 'The ID that writing the page gave.',
+					],
+					'style'        => [
+						'type' => 'string',
+						'enum' => PageDesigner::styles(),
+					],
+					'keep_colours' => [ 'type' => 'boolean' ],
+				],
+				'required'   => [ 'page' ],
+			],
+			'category'        => 'plume-content',
+			'capability'      => 'edit_pages',
+			'chat'            => false,
+			'pages'           => true,
+			'writes'          => true,
+			'action'          => ToolPermissions::CREATE_POST,
+			'reversible'      => true,
+			'personal_data'   => false,
+			'untrusted_input' => false,
+			'output'          => [
+				'status'       => [ 'type' => 'string' ],
+				'credits_used' => [ 'type' => 'integer' ],
+				'error'        => [ 'type' => 'string' ],
+			],
+		];
+
 		return [
 			self::ability_name( PageChangeTools::READ )    => self::arguments( $read + $shared ),
 			self::ability_name( PageChangeTools::PROPOSE ) => self::arguments( $propose + $shared ),
 			self::ability_name( OutsideSuggestion::CHECK ) => self::arguments( $check ),
+			self::ability_name( PageDesigner::ABILITY )    => self::arguments( $design ),
 		];
 	}
 

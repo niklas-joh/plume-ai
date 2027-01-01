@@ -22,7 +22,7 @@ FAILED=0
 # treated as proof the build ran. Some screens, like commands, emit no CSS, but where there is an
 # index.css there must be an index-rtl.css, which replaces it on right to left sites.
 ZIP_LIST=$(unzip -Z1 "$ZIP")
-for ENTRY in admin settings editor seo images commands designer; do
+for ENTRY in admin settings editor seo images background commands designer; do
     for FILE in index.js index.asset.php; do
         REQUIRED="assets/${ENTRY}/${FILE}"
         PATTERN="^[^/]+/${REQUIRED//./\\.}\$"
@@ -48,8 +48,8 @@ for FILE in index.js index.asset.php index.css; do
 done
 
 # Pictures that are not built but must travel with the plugin: the photo on the first screen's
-# sample page and the picture on the Plan and usage card.
-for PICTURE in cafe site-setup; do
+# sample page, the picture on the Plan and usage card and the example of each page design style.
+for PICTURE in cafe site-setup design-{clear,magazine,mosaic,showcase,sidebar,poster}; do
     if ! grep -qE "^[^/]+/assets/samples/${PICTURE}\.webp$" <<< "$ZIP_LIST"; then
         echo "check-wporg-zip: assets/samples/${PICTURE}.webp is missing." >&2
         FAILED=1

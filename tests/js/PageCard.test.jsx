@@ -425,4 +425,72 @@ describe( 'PageCard', () => {
 			method: 'POST',
 		} );
 	} );
+
+	const DESIGNABLE = { ...READY, design_for_me: { uses_credits: true } };
+	const OWN = {
+		...DESIGNABLE,
+		preview: '<p>Own</p>',
+		look: 'ai',
+		name: 'Designed for you',
+		own_design: { name: 'Designed for you' },
+	};
+
+	const surprise = async () => {
+		await act( async () => designButton().click() );
+		await act( async () =>
+			[ ...container.querySelectorAll( 'label' ) ]
+				.find( ( found ) => 'Surprise me' === found.textContent )
+				.click()
+		);
+		await press( 'Design it for me' );
+	};
+
+	it( 'asks for a design in the style picked, keeping the theme’s colours', async () => {
+		answers( gives( DESIGNABLE ), gives( OWN ) );
+		await render();
+
+		await surprise();
+
+		expect( pageCalls().at( -1 ) ).toEqual( {
+			path: '/plume/v1/pages/abc/design',
+			method: 'POST',
+			data: { style: 'surprise', keep_colours: true },
+		} );
+		expect( frameHtml() ).toBe( '<p>Own</p>' );
+	} );
+
+	it( 'keeps a page’s own design out of the message box', async () => {
+		answers( gives( OWN ) );
+		const used = jest.fn();
+		await act( async () => {
+			root.render(
+				<PageDesignContext.Provider value={ used }>
+					<PageCard card={ CARD } />
+				</PageDesignContext.Provider>
+			);
+		} );
+
+		await choose( 'Designed for you' );
+
+		expect( used ).not.toHaveBeenCalled();
+	} );
+
+	it( 'says and counts what a design that failed used', async () => {
+		const data = { credits: 9 };
+		answers(
+			gives( DESIGNABLE ),
+			refuses( { code: 'plume_page_cut_off', message: 'No.', data } )
+		);
+		const cost = jest.fn();
+		await act( async () => {
+			root.render( <PageCard card={ CARD } onCost={ cost } /> );
+		} );
+
+		await surprise();
+
+		expect( cost ).toHaveBeenCalledWith( data );
+		expect( container.querySelector( '[role="alert"]' ).textContent ).toBe(
+			'No. It used 9 credits.'
+		);
+	} );
 } );

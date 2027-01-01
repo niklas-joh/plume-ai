@@ -27,6 +27,20 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	PICTURES_ENABLED?: string;
+	/**
+	 * Cloudflare Images, which removes the background of a photo for `/v1/images/background`.
+	 * Without it that route answers 503.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	IMAGES?: ImagesBinding;
+	/**
+	 * `'1'` serves `/v1/images/background`. Absent or anything else: the route refuses every
+	 * request.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	CUTOUTS_ENABLED?: string;
 	/** Workers Analytics Engine dataset for usage metrics. Optional: absent binding disables metrics. @since NEXT_VERSION */
 	PLUME_METRICS?: AnalyticsEngineDataset;
 	/**
@@ -360,6 +374,13 @@ export interface ModelConfig {
 	 * @since NEXT_VERSION
 	 */
 	pictures?: boolean;
+	/**
+	 * Kill switch for background removal, where `CUTOUTS_ENABLED` serves it. On by default:
+	 * absent or exactly `true` leaves it on, and any other value turns it off.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	cutouts?: boolean;
 }
 
 /**
@@ -377,6 +398,8 @@ export interface ResolvedModelConfig {
 	keepToolsReady: boolean;
 	/** Whether pictures may be drawn, as far as the kill switch goes. */
 	pictures: boolean;
+	/** Whether backgrounds may be removed, as far as the kill switch goes. */
+	cutouts: boolean;
 }
 
 /**

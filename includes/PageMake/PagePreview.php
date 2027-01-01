@@ -10,7 +10,6 @@ declare( strict_types=1 );
 namespace Plume\PageMake;
 
 use Plume\PageKit\DesignSettings;
-use Plume\PageKit\SectionKit;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -44,7 +43,7 @@ final class PagePreview {
 		$theme        = ThemePages::for_page();
 		$light        = DesignSettings::light( $lookup );
 		$design       = PageLooks::settings( $look ) + ( $light ? [ 'background' => 'light' ] : [] );
-		$content      = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], $theme['shows_title'] );
+		$content      = PageBuilder::draw( $sections, $design, $theme['shows_title'], PageDesigner::of( $lookup, $look ) );
 
 		return \is_wp_error( $content ) ? null : self::of_content( $content, $theme['shows_title'], (string) $lookup['title'], $light );
 	}
@@ -80,7 +79,9 @@ final class PagePreview {
 			. $library_css
 			. \wp_get_global_stylesheet()
 			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' )
-			. ThemePages::columns_css();
+			. ThemePages::columns_css()
+			// What do_blocks() gathered from blocks with CSS of their own, which wins over the above.
+			. implode( '', (array) \wp_styles()->get_data( 'wp-block-custom-css', 'after' ) );
 
 		$meta = ThemePages::for_page()['meta'];
 		$site = self::as_on_the_site( $title, $meta );

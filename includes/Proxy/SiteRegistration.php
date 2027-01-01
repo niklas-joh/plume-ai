@@ -85,6 +85,23 @@ class SiteRegistration {
 	private const TRANSIENT_BACKOFF = 'plume_reg_backoff';
 
 	/**
+	 * Token of a site that connected for photo background removal only (connect_photos()).
+	 * Nothing but that feature reads it, so the site's choice of how it writes is unchanged.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const OPTION_PHOTO_TOKEN = 'plume_photo_token';
+
+	/**
+	 * The tier-sync secret the service sent with that token. Kept apart from OPTION_SECRET,
+	 * which would mark the site as using Plume credits (Connection::adopt_existing()), and
+	 * copied there if the site later does.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const OPTION_PHOTO_SECRET = 'plume_photo_secret';
+
+	/**
 	 * Return the stored site token, or an empty string if not yet registered.
 	 *
 	 * The one place the token is read, so while the site uses its WordPress AI provider
@@ -100,6 +117,58 @@ class SiteRegistration {
 			return '';
 		}
 		return (string) get_option( self::OPTION_TOKEN, '' );
+	}
+
+	/**
+	 * The token to remove photo backgrounds with: the site's own where it has one, else the
+	 * one from connect_photos().
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Token, or empty string when the site has not connected.
+	 */
+	public static function get_photo_token(): string {
+		if ( Connection::must_choose() ) {
+			return '';
+		}
+		$token = self::get_site_token();
+		return '' !== $token ? $token : (string) get_option( self::OPTION_PHOTO_TOKEN, '' );
+	}
+
+	/**
+	 * Drop a photo token the service no longer accepts.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function forget_photo_token(): void {
+		delete_option( self::OPTION_PHOTO_TOKEN );
+	}
+
+	/**
+	 * Connect for photo background removal only, on a site that does not use Plume credits.
+	 *
+	 * It sends the site address, so the only caller is the request in which an administrator
+	 * chose to connect. It leaves the chosen route, the plan and the site token alone.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_Error|null Null when connected, otherwise the reason it is not.
+	 */
+	public static function connect_photos(): ?WP_Error {
+		if ( Connection::must_choose() ) {
+			return Connection::refusal();
+		}
+
+		$body = self::handshake();
+		if ( $body instanceof WP_Error ) {
+			return $body;
+		}
+
+		update_option( self::OPTION_PHOTO_TOKEN, sanitize_text_field( $body['token'] ), false );
+		if ( ! empty( $body['tier_sync_secret'] ) && is_string( $body['tier_sync_secret'] ) ) {
+			update_option( self::OPTION_PHOTO_SECRET, sanitize_text_field( $body['tier_sync_secret'] ), false );
+		}
+
+		return null;
 	}
 
 	/**
@@ -209,11 +278,7 @@ class SiteRegistration {
 	}
 
 	/**
-	 * Send a registration request to the proxy Worker.
-	 *
-	 * Performs a two-step challenge handshake: fetches a single-use challenge
-	 * token from the Worker, stores it as a transient so the Worker callback
-	 * can verify it, then sends the challenge alongside the site URL.
+	 * Register this site for Plume credits and store its token.
 	 *
 	 * @since 1.2.0
 	 * @since 2.6.0 Refuses to send anything until Plume credits are chosen.
@@ -225,6 +290,37 @@ class SiteRegistration {
 			return Connection::refusal();
 		}
 
+		$body = self::handshake();
+		if ( $body instanceof WP_Error ) {
+			return $body;
+		}
+
+		$token = sanitize_text_field( $body['token'] );
+		update_option( self::OPTION_TOKEN, $token );
+
+		self::store_worker_tier_state( $body );
+
+		// The service sends the secret to a new site only, and connect_photos() may have been first.
+		// Only for the same token: the record it belongs to may have been replaced since.
+		$photo_secret = (string) get_option( self::OPTION_PHOTO_SECRET, '' );
+		if ( '' !== $photo_secret && hash_equals( (string) get_option( self::OPTION_PHOTO_TOKEN, '' ), $token ) && '' === (string) get_option( self::OPTION_SECRET, '' ) ) {
+			update_option( self::OPTION_SECRET, $photo_secret, false );
+		}
+
+		return $token;
+	}
+
+	/**
+	 * Ask the Worker for this site's token. Sends the site address: callers hold the consent.
+	 *
+	 * Performs a two-step challenge handshake: fetches a single-use challenge
+	 * token from the Worker, stores it as a transient so the Worker callback
+	 * can verify it, then sends the challenge alongside the site URL.
+	 *
+	 * @since NEXT_VERSION Taken out of register().
+	 * @return array<string, mixed>|WP_Error The Worker's answer, with a `token`, or a WP_Error.
+	 */
+	private static function handshake(): array|WP_Error {
 		$proxy_url = TierConfig::get_proxy_url();
 
 		// Step 1 — fetch a single-use challenge from the Worker.
@@ -288,12 +384,7 @@ class SiteRegistration {
 			return new WP_Error( 'registration_failed', "Proxy registration returned HTTP {$code}" );
 		}
 
-		$token = sanitize_text_field( $body['token'] );
-		update_option( self::OPTION_TOKEN, $token );
-
-		self::store_worker_tier_state( $body );
-
-		return $token;
+		return $body;
 	}
 
 	/**

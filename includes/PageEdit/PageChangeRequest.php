@@ -24,6 +24,7 @@ use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageRedesign;
 use Plume\PageMake\PageSource;
 use Plume\PageMake\PageTools;
+use Plume\PageMake\ThemePages;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Telemetry;
@@ -299,8 +300,30 @@ final class PageChangeRequest {
 		if ( \is_wp_error( $result ) || null === $result['sections'] || [] !== $result['addresses']['added'] || [] !== $result['addresses']['removed'] ) {
 			return null;
 		}
+		// Nothing the chat's model says is shown beside a swap, so the card says why a title stays.
+		if ( self::swaps_theme_title( $saved['post'], $words ) ) {
+			$result['answer'] = \__( 'The title at the top of the page comes from your theme, so it stays.', 'plume' );
+		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether a swap takes the page's title out of its words, on a page whose theme shows that title too.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post  Page.
+	 * @param array    $words Pairs of `find` and `replace`.
+	 * @return bool
+	 */
+	private static function swaps_theme_title( \WP_Post $post, array $words ): bool {
+		if ( '' === ThemePages::repeated_title_rule( $post ) ) {
+			return false;
+		}
+		// The same characters count as the same as when the words are looked for.
+		$plain = static fn( mixed $text ): string => \is_string( $text ) ? mb_strtolower( trim( strtr( \html_entity_decode( $text, ENT_QUOTES | ENT_HTML5 ), WordSwap::PLAIN ) ) ) : '';
+
+		return \in_array( $plain( $post->post_title ), array_map( $plain, array_column( $words, 'find' ) ), true );
 	}
 
 	/**
@@ -994,10 +1017,12 @@ final class PageChangeRequest {
 		$json     = (string) \wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 		$may_look = \current_user_can( 'upload_files' );
 		$waits    = ! empty( $page['waiting'] );
+		$post     = \get_post( $page['post_id'] );
+		$title    = $post instanceof \WP_Post ? ThemePages::repeated_title_rule( $post ) : '';
 		$sent     = PageModelCall::run(
 			$choice,
 			[
-				'system'     => self::instructions( $page['designed'], ! empty( $page['proposed'] ), $page['post'] ) . ( $waits ? "\n" . WaitingChange::rule() : '' ),
+				'system'     => self::instructions( $page['designed'], ! empty( $page['proposed'] ), $page['post'] ) . ( '' === $title ? '' : "\n- {$title}" ) . ( $waits ? "\n" . WaitingChange::rule() : '' ),
 				'message'    => "<page_data>\n{$json}\n</page_data>\n\n{$request}",
 				'tools'      => self::tools( $may_look, $page['designed'], $page['post'], $waits ),
 				'answer'     => PageChangeTools::PROPOSE,
@@ -1258,6 +1283,7 @@ final class PageChangeRequest {
 			'- Never make up a price, date, quote, name, address, telephone number or other contact detail. Where one is needed and was not given, write a gap in square brackets, such as [opening hours], and say so in your reply.',
 			'- On a legal page, such as a privacy policy or terms, use the person\'s own words and add nothing.',
 			'- Words may use only these marks: **bold**, *italic*, `code` and [words](address).',
+			'- ' . SectionList::time_rule(),
 			'- A part with "section": true is a section. Only sections can be moved or removed.',
 			'- You change this page itself. If they ask for a new or separate version of it, do what they asked here, and say in your reply that this is a change to the page itself and that Plume\'s chat can write a separate new version as a draft.',
 		];

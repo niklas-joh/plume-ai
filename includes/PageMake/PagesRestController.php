@@ -62,6 +62,25 @@ final class PagesRestController {
 			]
 		);
 		RestApi::register(
+			'/pages/(?P<id>[a-z0-9]{24})/design',
+			RestApi::require_cap( 'edit_pages' ),
+			[
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'design' ],
+				'args'     => [
+					'style'        => [
+						'required' => true,
+						'type'     => 'string',
+						'enum'     => PageDesigner::styles(),
+					],
+					'keep_colours' => [
+						'type'    => 'boolean',
+						'default' => true,
+					],
+				],
+			]
+		);
+		RestApi::register(
 			'/pages/(?P<id>[a-z0-9]{24})/look',
 			RestApi::require_cap( 'edit_pages' ),
 			[
@@ -141,8 +160,10 @@ final class PagesRestController {
 
 		$card    = self::card( $id, $list );
 		$refusal = PageCreation::refusal( \get_current_user_id() );
-		$look    = PageLooks::choose( $request['look'] ?? $list['look'] ?? null );
+		$made    = PageDesigner::of( $list, $request['look'] );
+		$look    = null === $made ? PageLooks::choose( $request['look'] ?? $list['look'] ?? null ) : PageDesigner::LOOK;
 		$preview = null === $refusal ? PagePreview::document( $list, $look ) : null;
+		$label   = null === $made ? PageLooks::label( $look ) : PageDesigner::label( $made );
 
 		return new \WP_REST_Response(
 			$card + ( null === $preview
@@ -153,7 +174,7 @@ final class PagesRestController {
 				: [
 					'state'   => 'ready',
 					'preview' => $preview,
-				] + ( PageLooks::enabled() ? [ 'look' => $look ] + PageLooks::label( $look ) : [] ) )
+				] + ( PageLooks::enabled() ? [ 'look' => $look ] + $label + self::designing( $list ) : [] ) )
 		);
 	}
 
@@ -185,6 +206,57 @@ final class PagesRestController {
 		$drawn = ( new PageRedraw() )->redraw( $id, \get_current_user_id(), (string) $request['look'] );
 
 		return \is_wp_error( $drawn ) ? $drawn : $this->made_card( $id, (array) PageList::get( $id ) );
+	}
+
+	/**
+	 * What the design window needs to offer a design of the page's own.
+	 *
+	 * @param array<string, mixed> $lookup The list.
+	 * @return array<string, mixed> `own_design` when the list keeps one, and `design_for_me` when one can be asked for.
+	 */
+	private static function designing( array $lookup ): array {
+		$made   = PageDesigner::of( $lookup, PageDesigner::LOOK );
+		$answer = null === $made ? [] : [ 'own_design' => PageDesigner::label( $made ) ];
+		if ( PageDesigner::offered( \get_current_user_id() ) ) {
+			$answer['design_for_me'] = [
+				'uses_credits' => CreditStatus::is_metered(),
+				'examples'     => PageDesigner::examples(),
+			];
+		}
+
+		return $answer;
+	}
+
+	/**
+	 * Have the AI design a kept page, and answer with its card.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function design( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$id       = (string) $request['id'];
+		$designed = ( new PageDesigner() )->run( $id, \get_current_user_id(), (string) $request['style'], (bool) $request['keep_colours'] );
+		if ( \is_wp_error( $designed ) ) {
+			return $designed;
+		}
+		$list = (array) PageList::get( $id );
+		if ( ! empty( $list['made'] ) ) {
+			$card = $this->made_card( $id, $list );
+		} else {
+			$request->set_param( 'look', PageDesigner::LOOK );
+			$card = $this->show( $request );
+		}
+		if ( ! \is_wp_error( $card ) ) {
+			$card->set_data(
+				$card->get_data() + [
+					'credits'       => $designed['credits'],
+					'credit_status' => CreditStatus::for_user(),
+				]
+			);
+		}
+
+		return $card;
 	}
 
 	/**
@@ -225,8 +297,11 @@ final class PagesRestController {
 		$found = 'made' === $state['state'] && PageLooks::enabled() ? PageRedraw::check( $id, \get_current_user_id() ) : null;
 		if ( \is_array( $found ) ) {
 			$card['can_change'] = true;
+			$made               = PageDesigner::of( $lookup, $found['meta']['look'] );
 			// The colour the page was drawn with, which its saved design may no longer have.
-			$card           += [ 'look' => $found['meta']['look'] ] + PageLooks::label( $found['meta']['look'], $found['meta']['design']['colour'] ?? null );
+			$card           += [ 'look' => $found['meta']['look'] ]
+				+ ( null === $made ? PageLooks::label( $found['meta']['look'], $found['meta']['design']['colour'] ?? null ) : PageDesigner::label( $made ) )
+				+ self::designing( $lookup );
 			$card['preview'] = PagePreview::of_content( $found['post']->post_content, (bool) $found['meta']['shows_title'], $found['post']->post_title, PageSource::light( $found['post']->ID ) );
 		}
 

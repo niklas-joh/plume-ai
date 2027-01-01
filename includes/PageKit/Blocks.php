@@ -94,8 +94,9 @@ final class Blocks {
 	 * @param string               $inner   Inner blocks.
 	 * @param array<string, mixed> $options Optional `full` (bool), `surface`, `border` (hex), `radius`, `padding`
 	 *                                      (top, right, bottom, left, null to write none), `flush` (no outer
-	 *                                      margin), `gap`, `content_size` (empty for the theme's own width),
-	 *                                      `metadata` (`name` and `patternName`), `class`.
+	 *                                      margin), `gap`, `row` (a row that wraps, with its vertical alignment), `content_size` (empty for the theme's own width),
+	 *                                      `metadata` (`name` and `patternName`), `class`, `css` (the block's own
+	 *                                      CSS by screen size: `all`, and `tablet` and `mobile`, already checked).
 	 * @return string
 	 */
 	public static function group( string $inner, array $options = [] ): string {
@@ -150,7 +151,24 @@ final class Blocks {
 		if ( isset( $options['metadata'] ) ) {
 			$attrs['metadata'] = $options['metadata'];
 		}
+		if ( ! empty( $options['css']['all'] ) ) {
+			$attrs['style']['css'] = $options['css']['all'];
+			foreach ( [ 'tablet', 'mobile' ] as $screen ) {
+				if ( ! empty( $options['css'][ $screen ] ) ) {
+					$attrs['style'][ '@' . $screen ]['css'] = $options['css'][ $screen ];
+				}
+			}
+			// Without this class the editor reports the block as changed.
+			$classes[] = 'has-custom-css';
+		}
 		$attrs['layout'] = [ 'type' => isset( $options['content_size'] ) ? 'constrained' : 'default' ];
+		if ( isset( $options['row'] ) ) {
+			$attrs['layout'] = [
+				'type'              => 'flex',
+				'flexWrap'          => 'wrap',
+				'verticalAlignment' => $options['row'],
+			];
+		}
 		// An empty width leaves a constrained group to the theme's.
 		if ( '' !== ( $options['content_size'] ?? '' ) ) {
 			$attrs['layout']['contentSize'] = $options['content_size'];
@@ -165,13 +183,19 @@ final class Blocks {
 	 * @since 2.7.0
 	 * @param string               $html    Escaped text.
 	 * @param int                  $level   Heading level, 1 to 3.
-	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `line` (line height, used with a size), `colour`.
+	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `line` (line height, used with a size),
+	 *                                      `colour`, `class`.
 	 * @return string
 	 */
 	public static function heading( string $html, int $level, array $options = [] ): string {
 		$attrs   = [];
 		$classes = [ 'wp-block-heading' ];
 		$styles  = [];
+
+		if ( isset( $options['class'] ) ) {
+			$attrs['className'] = $options['class'];
+			$classes[]          = $options['class'];
+		}
 
 		if ( 2 !== $level ) {
 			$attrs['level'] = $level;
@@ -196,13 +220,18 @@ final class Blocks {
 	 * @param string               $html    Escaped or converted text.
 	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `line` (line height, used with a
 	 *                                      size), `flush` (no margin below, which some themes make large under
-	 *                                      large text).
+	 *                                      large text), `class`.
 	 * @return string
 	 */
 	public static function paragraph( string $html, array $options = [] ): string {
 		$attrs   = [];
 		$classes = [];
 		$styles  = [];
+
+		if ( isset( $options['class'] ) ) {
+			$attrs['className'] = $options['class'];
+			$classes[]          = $options['class'];
+		}
 
 		self::align( 'core/paragraph', 'align', (string) ( $options['align'] ?? '' ), $attrs, $classes );
 		// The editor writes the margin before the size.
@@ -226,12 +255,13 @@ final class Blocks {
 	 * A row of buttons. The first is filled, any other is outlined.
 	 *
 	 * @since 2.7.0
-	 * @param array<int, array{label: string, link: string}>                                     $buttons Escaped label and link.
-	 * @param array{fill: array{bg: array, text: array}, outline: array{bg: array, text: array}} $colours Colours of each
-	 *        kind. The outlined one states its background too, because some themes would otherwise fill it with theirs.
-	 * @param bool                                                                               $centred Whether the row is centred.
-	 * @param string                                                                             $radius  Corner radius, or '' for
-	 *                                                                                                    the theme's.
+	 * @param array<int, array{label: string, link: string}>                                         $buttons Escaped label and link.
+	 * @param array{fill: array{bg?: array, text?: array}, outline: array{bg?: array, text?: array}} $colours Colours of
+	 *        each kind, or nothing to leave them to the theme. The outlined one states its background too, because
+	 *        some themes would otherwise fill it with theirs.
+	 * @param bool                                                                                   $centred Whether the row is centred.
+	 * @param string                                                                                 $radius  Corner radius, or '' for
+	 *                                                                                                        the theme's.
 	 * @return string Empty when there are no buttons.
 	 */
 	public static function buttons( array $buttons, array $colours, bool $centred = false, string $radius = '' ): string {
@@ -253,7 +283,7 @@ final class Blocks {
 				$outer             .= ' is-style-outline';
 				self::colours( $attrs, $classes, $styles, $colours['outline'] );
 				// Stated, because some themes draw the outline in their accent colour, which may not show here.
-				$edge = $colours['outline']['text'];
+				$edge = $colours['outline']['text'] ?? [];
 				if ( isset( $edge['hex'] ) ) {
 					$attrs['style']['border']['color'] = $edge['hex'];
 					$classes[]                         = 'has-border-color';
@@ -290,19 +320,17 @@ final class Blocks {
 	 *
 	 * @since 2.7.0
 	 * @param array{id: int, url: string, alt: string} $picture Escaped address and alt text.
-	 * @param string                                   $ratio   Aspect ratio such as '4/3'.
+	 * @param string                                   $ratio   Aspect ratio such as '4/3', or '' to leave the shape to CSS.
 	 * @param string                                   $radius  Corner radius, or '' for square corners.
 	 * @param bool                                     $fill    Stretch to the full width, also a picture smaller than that.
 	 * @param array<string, string>                    $margin  Room around it, side ('top' or 'bottom') => space.
 	 * @return string
 	 */
 	public static function image( array $picture, string $ratio, string $radius = self::CARD_RADIUS, bool $fill = false, array $margin = [] ): string {
-		$attrs   = [
-			'id'          => $picture['id'],
+		$attrs   = [ 'id' => $picture['id'] ] + ( '' === $ratio ? [] : [
 			'aspectRatio' => $ratio,
 			'scale'       => 'cover',
-			'sizeSlug'    => 'large',
-		];
+		] ) + [ 'sizeSlug' => 'large' ];
 		$classes = 'wp-block-image size-large';
 		$styles  = [];
 		if ( $fill ) {
@@ -322,8 +350,10 @@ final class Blocks {
 			$attrs['style']['spacing']['margin'][ $side ] = $space;
 			$outer[ 'margin-' . $side ]                   = $space;
 		}
-		$styles['aspect-ratio'] = $ratio;
-		$styles['object-fit']   = 'cover';
+		if ( '' !== $ratio ) {
+			$styles['aspect-ratio'] = $ratio;
+			$styles['object-fit']   = 'cover';
+		}
 		if ( $fill ) {
 			$styles['width']  = '100%';
 			$styles['height'] = 'auto';
@@ -331,7 +361,7 @@ final class Blocks {
 		// Attributes in alphabetical order and no closing slash: WordPress rewrites a picture that way for
 		// people who cannot post any HTML, and the page is only saved if it comes through unchanged.
 		$html = '<figure class="' . $classes . '"' . ( $outer ? ' style="' . self::css( $outer ) . '"' : '' ) . '><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
-			. '" src="' . $picture['url'] . '" style="' . self::css( $styles ) . '"></figure>';
+			. '" src="' . $picture['url'] . '"' . ( $styles ? ' style="' . self::css( $styles ) . '"' : '' ) . '></figure>';
 
 		return self::wrap( 'image', $attrs, $html );
 	}
@@ -478,9 +508,10 @@ final class Blocks {
 	 * @param string               $radius   Corner radius, or '' for square corners.
 	 * @param string               $size     Font size of the quotation.
 	 * @param string               $align    'center', or '' for none.
+	 * @param bool                 $bare     Whether size, colours and padding are left to the block's CSS.
 	 * @return string
 	 */
-	public static function quote( string $quote, string $citation, array $surface, string $radius = '', string $size = '1.15rem', string $align = '' ): string {
+	public static function quote( string $quote, string $citation, array $surface, string $radius = '', string $size = '1.15rem', string $align = '', bool $bare = false ): string {
 		$attrs   = [];
 		$classes = [ 'wp-block-quote' ];
 		$styles  = [];
@@ -491,19 +522,13 @@ final class Blocks {
 
 		self::align( 'core/quote', 'textAlign', $align, $attrs, $classes );
 		self::colours( $attrs, $classes, $styles, $surface );
-		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
+		foreach ( $bare ? [] : [ 'top', 'right', 'bottom', 'left' ] as $side ) {
 			$attrs['style']['spacing']['padding'][ $side ] = '1.5rem';
 			$styles[ 'padding-' . $side ]                  = '1.5rem';
 		}
 
-		$inner = self::paragraph(
-			$quote,
-			[
-				'align' => $align,
-				'size'  => $size,
-			]
-		);
-		$cite  = '' === $citation ? '' : '<cite>' . self::inked( $citation, $surface['text'] ) . '</cite>';
+		$inner = self::paragraph( $quote, [ 'align' => $align ] + ( $bare ? [] : [ 'size' => $size ] ) );
+		$cite  = '' === $citation ? '' : '<cite>' . ( $bare ? $citation : self::inked( $citation, $surface['text'] ) ) . '</cite>';
 
 		return self::wrap( 'quote', $attrs, '<blockquote' . self::class_and_style( $classes, $styles ) . ">{$inner}{$cite}</blockquote>" );
 	}
@@ -790,7 +815,7 @@ final class Blocks {
 	 * @param string[]             $classes   Class names.
 	 * @return void
 	 */
-	private static function align( string $block, string $old_name, string $align, array &$attrs, array &$classes ): void {
+	public static function align( string $block, string $old_name, string $align, array &$attrs, array &$classes ): void {
 		if ( '' === $align ) {
 			return;
 		}

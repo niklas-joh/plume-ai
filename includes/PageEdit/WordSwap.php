@@ -28,7 +28,7 @@ final class WordSwap {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	private const PLAIN = [
+	public const PLAIN = [
 		'‘'        => "'",
 		'’'        => "'",
 		'‚'        => "'",

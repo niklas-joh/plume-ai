@@ -6,8 +6,9 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { Button, Modal, Spinner } from '@wordpress/components';
+import { Button, CheckboxControl, Modal, Spinner } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
+import { Shuffle, Sparkles } from 'lucide-react';
 import { getErrorMessage } from '../../../shared/errors';
 import { PHONE_LAYOUT_QUERY, useMediaQuery } from '../../utils/useMediaQuery';
 import { freeName, sameSettings, sampleUrl, settingsOf } from './designs';
@@ -17,6 +18,9 @@ import './designer.css';
 
 const PATH = '/plume/v1/design-choice';
 const SAVED_PATH = '/plume/v1/page-designs';
+// The page's own design, made by the AI, and the style that leaves it the choice.
+const OWN = 'ai';
+const SURPRISE = 'surprise';
 // Wide enough for the designs, the preview and the adjustments side by side.
 const WIDE_QUERY = '(min-width: 1080px)';
 
@@ -37,7 +41,7 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
 		// The radio is the control; this only widens its target.
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
 		<div
-			className={ `plume-designer__item${
+			className={ `plume-designer__item${ url ? '' : ' is-plain' }${
 				selected ? ' is-selected' : ''
 			}` }
 			onClick={ () => onPick( design.id ) }
@@ -86,6 +90,10 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {boolean}  [props.changesDraft] Whether choosing redraws a saved draft.
  * @param {Object}   [props.previews]     Sample address by look, in place of the server's.
  * @param {Object}   [props.page]         The open page: `apply( designId )` puts it into a design.
+ * @param {Object}   [props.ownDesign]    `{ name }` of the design the AI has made for this card's page.
+ * @param {Object}   [props.designForMe]  `{ uses_credits, examples }` when the AI can be asked to design the page.
+ * @param {?ReactElement} [props.ownPreview] The page in that design, where the card shows it.
+ * @param {Function} [props.onDesign]     Called with the style and whether to keep the theme's colours.
  * @param {Function} [props.onUsed]       Called once kept with the design and `{ name, swatch }`.
  * @param {Function} [props.onChanged]    Called the same way after the site's designs change, with the person's own design.
  * @param {Function} props.onClose        Called when the dialog is closed.
@@ -97,6 +105,10 @@ export default function DesignerModal( {
 	changesDraft = false,
 	previews: givenPreviews,
 	page,
+	ownDesign,
+	designForMe,
+	ownPreview,
+	onDesign,
 	onUsed,
 	onChanged = () => {},
 	onClose,
@@ -116,6 +128,9 @@ export default function DesignerModal( {
 	// Where there is no room for the adjustments beside the designs, they take
 	// the designs' place.
 	const [ isAdjusting, setIsAdjusting ] = useState( false );
+	const [ keepColours, setKeepColours ] = useState( true );
+	// Whether the preview shows what the AI's design in this style looks like.
+	const [ showExample, setShowExample ] = useState( false );
 	const adjustButtonRef = useRef( null );
 	const backButtonRef = useRef( null );
 	const movedFocus = useRef( false );
@@ -139,6 +154,7 @@ export default function DesignerModal( {
 				setChoice( answer );
 				// A page can name a design that has since been deleted.
 				setSelected( ( before ) =>
+					[ OWN, SURPRISE ].includes( before ) ||
 					answer.designs.some( ( design ) => design.id === before )
 						? before
 						: answer.design
@@ -187,6 +203,18 @@ export default function DesignerModal( {
 						all
 					) ) );
 	const beside = isWide && hasPreviews;
+	// A style the AI can design in: one of Plume's own, or its own choice.
+	const canDesign = Boolean(
+		designForMe &&
+		( selected === SURPRISE || ( design && ! design.saved && ! isChanged ) )
+	);
+
+	const example = canDesign ? designForMe.examples?.[ selected ] : undefined;
+
+	function designIt() {
+		onDesign( selected, keepColours );
+		onClose();
+	}
 
 	function pick( id ) {
 		setSelected( id );
@@ -329,6 +357,17 @@ export default function DesignerModal( {
 		}
 	}
 
+	const extra = ( id, label ) => (
+		<DesignItem
+			key={ id }
+			design={ { id, name: label } }
+			group={ group }
+			selected={ selected === id }
+			url={ null }
+			onPick={ pick }
+		/>
+	);
+
 	let action = __( 'Use this design', 'plume' );
 	if ( page && design ) {
 		action = isChanged
@@ -371,6 +410,7 @@ export default function DesignerModal( {
 			<legend className="screen-reader-text">
 				{ __( 'Designs', 'plume' ) }
 			</legend>
+			{ ownDesign && extra( OWN, ownDesign.name ) }
 			{ all.some( ( one ) => one.saved ) && (
 				<>
 					<p className="plume-designer__heading">
@@ -382,6 +422,7 @@ export default function DesignerModal( {
 					</p>
 				</>
 			) }
+			{ designForMe && extra( SURPRISE, __( 'Surprise me', 'plume' ) ) }
 			{ all.filter( ( one ) => ! one.saved ).map( item ) }
 		</fieldset>
 	);
@@ -424,6 +465,80 @@ export default function DesignerModal( {
 	);
 
 	const previewUrl = settings && sampleUrl( previews, settings );
+	// What stands in the preview's place for a design there is no sample of: the
+	// page itself where the card shows it in its own design, or a mark.
+	const Mark = { [ SURPRISE ]: Shuffle, [ OWN ]: Sparkles }[ selected ];
+	const unseen =
+		( OWN === selected && ownPreview ) ||
+		( Mark && (
+			<Mark
+				className="plume-designer__unseen"
+				size={ 56 }
+				aria-hidden="true"
+			/>
+		) );
+
+	// Only one choice here costs anything, so where it is offered it is the one named.
+	function creditNote() {
+		if ( designForMe?.uses_credits ) {
+			return __( 'Design it for me uses about 10 credits.', 'plume' );
+		}
+		return canSave
+			? __( 'Choosing and adjusting use no credits.', 'plume' )
+			: __( 'Choosing a design uses no credits.', 'plume' );
+	}
+
+	function preview() {
+		if ( example && showExample ) {
+			return (
+				<div
+					className="plume-designer__example"
+					// Scrolled with the keyboard too.
+					// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+					tabIndex={ 0 }
+				>
+					<img
+						src={ example }
+						alt={ sprintf(
+							/* translators: %s: name of a page design style, such as Mosaic. */
+							__(
+								'An example page designed in the %s style',
+								'plume'
+							),
+							design.name
+						) }
+					/>
+				</div>
+			);
+		}
+		if ( unseen ) {
+			return unseen;
+		}
+		if ( previewUrl && ! noPreview.includes( selected ) ) {
+			return (
+				<SampleFrame
+					key={ selected }
+					look={ selected }
+					url={ previewUrl }
+					name={ design.name }
+					showName={ false }
+					isPhone={ isPhone }
+					onFail={ hidePreview }
+				/>
+			);
+		}
+		return (
+			<p role="status">
+				{ __( 'This design could not be previewed.', 'plume' ) }
+				{ ! changesDraft &&
+					' ' +
+						__(
+							'You will see it on your page before you save it.',
+							'plume'
+						) }
+			</p>
+		);
+	}
 
 	return (
 		<Modal
@@ -458,30 +573,36 @@ export default function DesignerModal( {
 					{ beside || ! isAdjusting || ! panel ? list : panel }
 					{ hasPreviews ? (
 						<div className="plume-designer__preview">
-							{ previewUrl && ! noPreview.includes( selected ) ? (
-								<SampleFrame
-									key={ selected }
-									look={ selected }
-									url={ previewUrl }
-									name={ design.name }
-									showName={ false }
-									isPhone={ isPhone }
-									onFail={ hidePreview }
-								/>
-							) : (
-								<p role="status">
-									{ __(
-										'This design could not be previewed.',
-										'plume'
-									) }
-									{ ! changesDraft &&
-										' ' +
+							{ example && (
+								<div
+									className="plume-designer__views"
+									role="group"
+									aria-label={ __( 'Preview', 'plume' ) }
+								>
+									{ [
+										[ false, __( 'Ready-made', 'plume' ) ],
+										[
+											true,
 											__(
-												'You will see it on your page before you save it.',
+												'Designed for you: example',
 												'plume'
-											) }
-								</p>
+											),
+										],
+									].map( ( [ value, label ] ) => (
+										<Button
+											key={ label }
+											size="compact"
+											isPressed={ showExample === value }
+											onClick={ () =>
+												setShowExample( value )
+											}
+										>
+											{ label }
+										</Button>
+									) ) }
+								</div>
 							) }
+							{ preview() }
 						</div>
 					) : (
 						<p className="plume-designer__none">
@@ -508,14 +629,17 @@ export default function DesignerModal( {
 					{ saveError }
 				</p>
 			) }
+			{ canDesign && (
+				<CheckboxControl
+					__nextHasNoMarginBottom
+					label={ __( 'Keep my theme’s colours', 'plume' ) }
+					checked={ keepColours }
+					onChange={ setKeepColours }
+				/>
+			) }
 			<div className="plume-designer__footer">
 				<p className="plume-designer__note">
-					{ canSave
-						? __(
-								'Choosing and adjusting use no credits.',
-								'plume'
-							)
-						: __( 'Choosing a design uses no credits.', 'plume' ) }
+					{ creditNote() }
 					{ changesDraft &&
 						' ' +
 							__(
@@ -542,18 +666,34 @@ export default function DesignerModal( {
 				>
 					{ __( 'Cancel', 'plume' ) }
 				</Button>
-				<Button
-					__next40pxDefaultSize
-					variant="primary"
-					onClick={ apply }
-					isBusy={ isSaving }
-					disabled={
-						! design || isSaving || ( isChanged && ! name.trim() )
-					}
-					accessibleWhenDisabled
-				>
-					{ action }
-				</Button>
+				{ canDesign && (
+					<Button
+						__next40pxDefaultSize
+						variant={
+							SURPRISE === selected ? 'primary' : 'secondary'
+						}
+						onClick={ designIt }
+						disabled={ isSaving }
+					>
+						{ __( 'Design it for me', 'plume' ) }
+					</Button>
+				) }
+				{ selected !== SURPRISE && (
+					<Button
+						__next40pxDefaultSize
+						variant="primary"
+						onClick={ apply }
+						isBusy={ isSaving }
+						disabled={
+							( ! design && selected !== OWN ) ||
+							isSaving ||
+							( isChanged && ! name.trim() )
+						}
+						accessibleWhenDisabled
+					>
+						{ action }
+					</Button>
+				) }
 			</div>
 		</Modal>
 	);

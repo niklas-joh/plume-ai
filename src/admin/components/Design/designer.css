@@ -294,6 +294,40 @@
 	background: var(--plume-color-surface-2, #f0f0f1);
 }
 
+/* The card's own preview, at the window's height. */
+.plume-designer__preview .plume-page-card__preview {
+	flex: 1;
+	min-height: 0;
+	border-bottom: 0;
+}
+
+.plume-designer__views {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--plume-space-1, 4px);
+	margin-bottom: var(--plume-space-2, 8px);
+}
+
+.plume-designer__preview .plume-designer__example {
+	flex: 1 1 0;
+	min-height: 100px;
+	overflow-y: auto;
+}
+
+.plume-designer__example img {
+	display: block;
+	width: 100%;
+	max-width: 800px;
+	height: auto;
+	margin-inline: auto;
+}
+
+.plume-designer__preview .plume-designer__unseen {
+	margin: auto;
+	opacity: 0.4;
+}
+
 .plume-designer__preview .plume-sample__card,
 .plume-designer__preview .plume-sample__view {
 	display: flex;
@@ -383,6 +417,11 @@
 
 	.plume-designer__item .plume-sample-thumb {
 		aspect-ratio: 4 / 5;
+	}
+
+	/* A choice with no picture takes its own line rather than a picture's room. */
+	.plume-designer__body:not(.plume-designer__body--names) .plume-designer__item.is-plain {
+		grid-column: 1 / -1;
 	}
 
 	.plume-designer__preview {

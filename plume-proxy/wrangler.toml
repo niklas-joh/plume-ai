@@ -72,6 +72,12 @@ new_sqlite_classes = ["ToolListKeeper"]
 [ai]
 binding = "AI"
 
+# Cloudflare Images, which removes the background of a photo (POST /v1/images/background).
+# Nothing to switch on: the free plan is the default, and stops rather than bills when its
+# monthly transformations are used. `wrangler dev` cannot run it (README.md).
+[images]
+binding = "IMAGES"
+
 [[analytics_engine_datasets]]
 binding = "PLUME_METRICS"
 dataset = "plume_metrics"
@@ -180,6 +186,9 @@ REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 # "1" draws pictures (POST /v1/images) for sites on Plume credits. Turning them off without a
 # deploy, and the daily limits: README.md, "Pictures".
 PICTURES_ENABLED = "1"
+# "1" removes photo backgrounds (POST /v1/images/background), on every plan and free. Turning
+# it off without a deploy, and the limits: README.md, "Background removal".
+CUTOUTS_ENABLED = "1"
 
 # ── Dev environment ───────────────────────────────────────────────────────────
 # Deployed separately as "plume-proxy-dev" — exposes /dev/* endpoints.
@@ -216,9 +225,14 @@ FREEMIUS_LINK_ENABLED = "1"
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 # Pictures, here only for the sites in DEV_ENDPOINTS_SITES: they draw on the same allocation as production.
 PICTURES_ENABLED = "1"
+# Background removal, likewise only for those sites.
+CUTOUTS_ENABLED = "1"
 
 [env.dev.ai]
 binding = "AI"
+
+[env.dev.images]
+binding = "IMAGES"
 
 [[env.dev.kv_namespaces]]
 binding = "USAGE_KV"

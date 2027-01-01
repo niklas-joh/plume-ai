@@ -209,6 +209,44 @@ final class PageList {
 	}
 
 	/**
+	 * Keep a page's own design with its list.
+	 *
+	 * Asking for a design takes minutes, in which the page may have been made. So this takes the
+	 * lock that making takes and reads again under it, as keep_look() does.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $id     List ID.
+	 * @param array<string, mixed> $design The design.
+	 * @return bool|null Whether the page has been made by now, or null where the design was not kept.
+	 */
+	public static function keep_design( string $id, array $design ): ?bool {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		$lock   = 'plume_make_' . $id;
+		$locked = \WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS );
+		// The design is paid for, so wait out whoever is making the page.
+		for ( $tries = 0; ! $locked && $tries < 20; $tries++ ) {
+			sleep( 1 );
+			$locked = \WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS );
+		}
+		if ( ! $locked ) {
+			return null;
+		}
+		try {
+			\wp_cache_delete( self::PREFIX . $id, 'options' );
+			$list = self::get( $id );
+			if ( null === $list ) {
+				return null;
+			}
+			// A made page takes the design when it is drawn again.
+			self::update( $id, [ 'design' => $design ] + ( $list['made'] ? [] : [ 'look' => PageDesigner::LOOK ] ) );
+
+			return (bool) $list['made'];
+		} finally {
+			\WP_Upgrader::release_lock( $lock );
+		}
+	}
+
+	/**
 	 * Drop one list.
 	 *
 	 * @since NEXT_VERSION

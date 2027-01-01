@@ -95,7 +95,7 @@ final class PageRedraw {
 			return $found;
 		}
 		// A design deleted since the card was drawn must not quietly become another.
-		if ( ! \in_array( $look, PageLooks::ids(), true ) ) {
+		if ( ! \in_array( $look, PageLooks::ids(), true ) && null === PageDesigner::of( (array) PageList::get( $id ), $look ) ) {
 			return PageDesigns::gone();
 		}
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
@@ -134,7 +134,8 @@ final class PageRedraw {
 		] = $found;
 
 		$design  = PageLooks::settings( $look ) + ( PageSource::light( $post->ID ) ? [ 'background' => 'light' ] : [] );
-		$content = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], (bool) $meta['shows_title'] );
+		$made    = PageDesigner::of( (array) PageList::get( $id ), $look );
+		$content = PageBuilder::draw( $sections, $design, (bool) $meta['shows_title'], $made );
 		if ( \is_wp_error( $content ) ) {
 			return self::kept();
 		}
@@ -163,7 +164,16 @@ final class PageRedraw {
 				)
 			)
 		);
-		PageSource::add( $post->ID, $design );
+		if ( null === $made ) {
+			// A page first made in its own design has nothing kept yet.
+			if ( null === PageSource::of( $post->ID ) ) {
+				PageSource::keep( $post->ID, $sections, $design );
+			} else {
+				PageSource::add( $post->ID, $design );
+			}
+		}
+		// A new design of the page's own is only the one shown if the list says so.
+		PageList::update( $id, [ 'look' => $look ] );
 		PageLooks::remember( $look, $user_id );
 
 		return true;

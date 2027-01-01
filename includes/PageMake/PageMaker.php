@@ -264,14 +264,15 @@ final class PageMaker {
 		[ $sections, $left_out ] = self::still_usable( (array) $list['sections'] );
 		$theme                   = ThemePages::for_page();
 		// A design deleted since the card was drawn must not quietly become another.
-		if ( null !== $look && PageLooks::enabled() && ! \in_array( $look, PageLooks::ids(), true ) ) {
+		$made = PageDesigner::of( $list, $look );
+		if ( null !== $look && null === $made && PageLooks::enabled() && ! \in_array( $look, PageLooks::ids(), true ) ) {
 			return PageDesigns::gone();
 		}
 		// A card sends the design it shows, which is only news when it is not the one kept with the list.
 		$picked  = null !== $look && ( $list['look'] ?? null ) !== $look;
-		$look    = PageLooks::choose( $look ?? $list['look'] ?? null, $user_id );
+		$look    = null === $made ? PageLooks::choose( $look ?? $list['look'] ?? null, $user_id ) : PageDesigner::LOOK;
 		$design  = PageLooks::settings( $look ) + ( DesignSettings::light( $list ) ? [ 'background' => 'light' ] : [] );
-		$content = PageBuilder::draw( $sections, $design, $theme['shows_title'] );
+		$content = PageBuilder::draw( $sections, $design, $theme['shows_title'], $made );
 		if ( \is_wp_error( $content ) ) {
 			return new \WP_Error( $content->get_error_code(), \__( 'This page can no longer be built. Ask for it again in chat.', 'plume' ), [ 'status' => 422 ] );
 		}
@@ -310,7 +311,10 @@ final class PageMaker {
 				'shows_title' => $theme['shows_title'],
 			]
 		);
-		PageSource::keep( $post_id, $sections, $design );
+		// Another design is matched against what the ready-made ones draw, which a page's own is not.
+		if ( null === $made ) {
+			PageSource::keep( $post_id, $sections, $design );
+		}
 		if ( $picked ) {
 			PageLooks::remember( $look, $user_id );
 		}

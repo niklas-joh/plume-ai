@@ -8,7 +8,7 @@ SCRIPT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)/bin/check-wporg-zi
 setup() {
   WORK="$(mktemp -d /tmp/check-wporg-zip-XXXXXX)"
   mkdir -p "$WORK/plume/includes/Proxy"
-  for entry in admin settings editor seo images commands designer; do
+  for entry in admin settings editor seo images background commands designer; do
     mkdir -p "$WORK/plume/assets/$entry"
     printf 'console.log(1);\n' > "$WORK/plume/assets/$entry/index.js"
     printf '<?php return [];\n' > "$WORK/plume/assets/$entry/index.asset.php"
@@ -24,6 +24,9 @@ setup() {
   mkdir -p "$WORK/plume/assets/samples"
   printf 'x' > "$WORK/plume/assets/samples/cafe.webp"
   printf 'x' > "$WORK/plume/assets/samples/site-setup.webp"
+  for style in clear magazine mosaic showcase sidebar poster; do
+    printf 'x' > "$WORK/plume/assets/samples/design-$style.webp"
+  done
   mkdir -p "$WORK/plume/assets/fonts"
   printf 'x' > "$WORK/plume/assets/fonts/fraunces-latin-600.0a1b2c3d.woff2"
   printf 'x' > "$WORK/plume/assets/fonts/OFL.txt"

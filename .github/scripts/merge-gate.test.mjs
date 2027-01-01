@@ -165,7 +165,6 @@ test( 'embedded agent roles and docs outside the gate rules stay T1', () => {
 	for ( const f of [
 		'plume-proxy/src/http.ts',
 		'plume-proxy/src/streaming.ts',
-		'plume-proxy/src/providers.ts',
 		'includes/Proxy/ProxyClient.php',
 		'includes/Proxy/ProxyStreamReader.php',
 		'.claude/agents/wordpress-coder.md',
@@ -815,9 +814,9 @@ test( 'whatever a held script imports is held too', () => {
 
 test( 'claude-cleared lets a T2 PR merge, unless the owner must', () => {
 	const labels = [ 'risk:t2', 'claude-cleared' ];
-	const credits = [ 'plume-proxy/src/credits.ts' ];
+	const database = [ 'includes/DB/Schema.php' ];
 	assert.equal(
-		run( { labels, files: credits, cleared: true } ).autoMerge,
+		run( { labels, files: database, cleared: true } ).autoMerge,
 		true
 	);
 	for ( const held of [
@@ -827,7 +826,7 @@ test( 'claude-cleared lets a T2 PR merge, unless the owner must', () => {
 	] ) {
 		const v = run( {
 			labels: [ ...labels, held ],
-			files: credits,
+			files: database,
 			cleared: true,
 		} );
 		assert.equal( v.autoMerge, false, held );
@@ -856,6 +855,36 @@ test( 'claude-cleared never unlocks rules, gates, release or secret files', () =
 		} );
 		assert.equal( v.autoMerge, false, file );
 		assert.match( v.description, /Held for the owner/ );
+	}
+} );
+
+test( 'sign-in, quotas, providers and payments wait for the owner', () => {
+	const labels = [ 'risk:t2', 'claude-cleared' ];
+	for ( const file of [
+		'plume-proxy/src/auth.ts',
+		'plume-proxy/src/registration.ts',
+		'plume-proxy/src/blocklist.ts',
+		'plume-proxy/src/usageCounter.ts',
+		'plume-proxy/src/providers.ts',
+		'includes/Providers/ProviderFactory.php',
+		'includes/Payments/ProCheckout.php',
+		'plume-proxy/src/freemius/webhook.ts',
+		'plume-pro/includes/Licensing/ManagedLink.php',
+	] ) {
+		const v = run( { labels, files: [ file ], cleared: true } );
+		assert.equal( v.autoMerge, false, file );
+		assert.match( v.description, /Held for the owner/, file );
+	}
+} );
+
+test( 'code that only reads a licence or tier can be cleared', () => {
+	const labels = [ 'risk:t2', 'claude-cleared' ];
+	for ( const file of [
+		'includes/Tiers/TierManager.php',
+		'plume-pro/includes/Licensing/PrivacyPolicy.php',
+	] ) {
+		const v = run( { labels, files: [ file ], cleared: true } );
+		assert.equal( v.autoMerge, true, file );
 	}
 } );
 

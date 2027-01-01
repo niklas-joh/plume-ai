@@ -181,16 +181,38 @@ export const SENSITIVE = [
 		owner: true,
 	},
 	{
-		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|usageCounter|blocklist|tierSync)\.ts$/,
-		why: 'Worker sign-in, request signing, registration, credits or abuse blocklist',
+		// Sign-in, sites kept out, what a site may use and which AI provider
+		// answers it. The owner merges every change to these, so a way round
+		// them cannot merge on the agents' word alone.
+		re: /^plume-proxy\/src\/(auth|signature|challenge|registration)\.ts$|^includes\/Proxy\/(SiteRegistration|LicenceLink)\.php$/,
+		why: 'sign-in, request signing, site registration or licence link',
+		owner: true,
 	},
 	{
-		re: /^includes\/Proxy\/(SiteRegistration|LicenceLink)\.php$/,
-		why: 'site registration and licence link',
+		re: /^plume-proxy\/src\/blocklist\.ts$/,
+		why: 'abuse blocklist',
+		owner: true,
 	},
 	{
-		re: /^includes\/(Payments|Tiers|DB)\//,
-		why: 'payments, tiers or database',
+		re: /^plume-proxy\/src\/(credits|usageCounter|registrationQuota|flatFeatures|tierSync)\.ts$/,
+		why: 'credits, usage quotas or plan updates',
+		owner: true,
+	},
+	{
+		re: /^plume-proxy\/src\/providers\.ts$|^includes\/Providers\/ProviderFactory\.php$/,
+		why: 'AI providers and models',
+		owner: true,
+	},
+	{
+		// Payments, and how a licence is fetched. Code that only reads the
+		// answer is not here, nor is the rest of Licensing/.
+		re: /^includes\/Payments\/|^plume-proxy\/src\/freemius\/|^plume-pro\/includes\/Licensing\/(Freemius|ManagedLink|UpdateGuard)\.php$/,
+		why: 'payments or how a licence is fetched',
+		owner: true,
+	},
+	{
+		re: /^includes\/(Tiers|DB)\//,
+		why: 'tiers or database',
 	},
 	{
 		// Every workflow is sensitive unless it is on the read-only list below

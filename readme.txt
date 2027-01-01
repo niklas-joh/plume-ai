@@ -37,6 +37,7 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 * Nothing is sent to Plume unless you choose Plume credits, turn on usage sharing or connect to remove photo backgrounds.
 * Removing a photo's background sends the photo through Plume's service to Cloudflare, whichever AI you write with.
 * With Plume credits, request statistics, including your domain, are recorded. You can turn them off in Settings.
+* If you let other AI apps reach Plume in Settings, what an app reads, including drafts you can see, goes to that app's AI company.
 * Your content goes to the AI you choose. Chat history stays in your WordPress database, and your own API keys are stored encrypted.
 
 == Screenshots ==
@@ -75,10 +76,6 @@ Nothing in this version. Version 3.0, planned for the end of January 2027, is st
 
 Anyone who can edit posts (images also need permission to upload files). Administrators can limit this in Settings.
 
-= Can other AI apps work on my site? =
-
-Yes, once you switch it on under Plume AI, Settings, Features. It works through WordPress's own MCP plugin. An app can read your content and suggest changes, which you approve in Plume. Some apps can also show a suggested post inside the conversation, with a button to publish it or save it as a draft. That is off until an administrator allows their own app in the same place, and once it is on, anything holding that app's password can approve its suggestions, so allow only apps you trust. Page changes are still approved on your site. Ask the app to adjust a suggestion that still waits, or to check what became of it. If you share usage statistics with Plume, approved suggestions are counted. What an app reads, including drafts you can see, goes to that app's AI company. Apps on your computer that sign in with a WordPress application password can connect, such as Claude Code, Cursor, VS Code, and Claude Desktop with a small helper program. The Claude and ChatGPT web and phone apps cannot yet. That password opens the whole WordPress account, so use an account with only the rights you want the app to have.
-
 = Where is the source code? =
 
 At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To build the assets, run `npm install && npm run build` (Node.js 18+). The fonts in `assets/samples/fonts/` are Latin subsets of fonts from [github.com/google/fonts](https://github.com/google/fonts), under the SIL Open Font License.
@@ -87,7 +84,7 @@ At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To 
 
 = NEXT_VERSION =
 
-Have Plume design pages in the layout and look you choose, create pictures with your Plume credits, and use AI apps like Claude Desktop on your site.
+Have Plume design pages in the layout and look you choose, create pictures with your Plume credits, and remove photo backgrounds with one button.
 
 * **Chat**: *New*: See every page change in your own theme right beside the chat, then apply it from there without leaving Plume.
 * **Chat**: *New*: Check a proposed post change in the panel beside the chat while keeping the conversation going.
@@ -125,9 +122,6 @@ Have Plume design pages in the layout and look you choose, create pictures with 
 * **SEO**: *Fix*: Write SEO titles and descriptions with Plume and see them applied on your pages when using Slim SEO, SmartCrawl, Squirrly or Jetpack.
 * **SEO**: *Fix*: See the SEO titles and descriptions you have saved with All in One SEO, SEOPress, The SEO Framework or no plugin, ready to apply on the SEO screen.
 * **SEO**: *Fix*: Generate SEO details with the AI you connected in WordPress and receive a complete reply every time.
-* **AI services**: *New*: Publish or save a suggested post from inside some AI apps, once you allow the app in Settings.
-* **AI services**: *New*: Ask your AI app to refine its suggestion, and to let you know whether you have approved it.
-* **AI services**: *New*: Open your site to AI apps such as Claude Desktop or Cursor, so they can read your content and suggest changes.
 * **AI services**: *Fix*: See clearly when the AI connected in WordPress cannot answer, with a pointer to where you can check it.
 * **Settings**: *New*: Find Plume straight from the Plugins screen, alongside the rest of your site's tools.
 * **Settings**: *New*: See when version 3.0 is planned, at the end of January 2027, and start getting ready at your own pace.

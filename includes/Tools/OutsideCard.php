@@ -25,7 +25,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * call: one gives what waits and a code for it, the other approves or discards with that code.
  * Approving goes through the same controller, permission checks and save as Plume's own review.
  *
- * Only an app the person has allowed in Settings gets a code. Neither "the app draws cards" nor
+ * Any app that draws cards is shown what waits, which it sent and could read anyway. Only an app
+ * the person has allowed in Settings also gets a code. Neither "the app draws cards" nor
  * "only the card may call this" can be proved, so the code ties a press to what was shown, and
  * the person's choice of app is what trusts it.
  *
@@ -39,7 +40,7 @@ final class OutsideCard {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const URI = 'ui://plume/review-1';
+	public const URI = 'ui://plume/review-2';
 
 	/**
 	 * Meta key of the chat line that says a suggestion was approved or discarded on the card.
@@ -51,6 +52,13 @@ final class OutsideCard {
 	private const SCRIPT = 'assets/card/index.js';
 
 	private const CODE_SECONDS = 600;
+
+	/**
+	 * Whether the app making this call draws cards, and there is one to draw.
+	 *
+	 * @var bool
+	 */
+	private static bool $drawn = false;
 
 	/**
 	 * Whether the app making this call draws cards and may approve.
@@ -84,7 +92,18 @@ final class OutsideCard {
 		if ( $draws ) {
 			OutsideApps::draws_cards( $user_id, $app );
 		}
-		self::$offered = $draws && self::built() && OutsideApps::is_allowed( $user_id, $app );
+		self::$drawn   = $draws && self::built();
+		self::$offered = self::$drawn && OutsideApps::is_allowed( $user_id, $app );
+	}
+
+	/**
+	 * Whether the app making this call will show the person a card with the suggestion.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function drawn(): bool {
+		return self::$drawn;
 	}
 
 	/**
@@ -184,7 +203,8 @@ final class OutsideCard {
 	}
 
 	/**
-	 * What the card shows now. An allowed app also gets a code for one press.
+	 * What the card shows now: the suggestion while it waits, and for an allowed app a code for
+	 * one press.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $args `suggestion` and `version`.
@@ -211,15 +231,21 @@ final class OutsideCard {
 				if ( 'waiting' !== $state['status'] ) {
 					return $card + [ 'status' => 'discarded' === self::pressed( $found ) ? 'discarded' : 'closed' ];
 				}
+				$key  = ToolExecutor::plan_transient_key( $user_id, $found['version'] );
+				$plan = \get_transient( $key );
+				$post = $found['post'] ? \get_post( $found['post'] ) : null;
+				$now  = $post ? $post->post_status : 'draft';
+				$then = (string) ( $plan['post_status'] ?? '' );
+				$then = '' === $then ? $now : $then;
 				// No new code once the time to approve has passed, however often the card is shown.
-				if ( ! self::$offered || (int) $found['until'] < \time() ) {
-					return $card + [ 'status' => 'review' ];
-				}
+				// A button says Publish or Save draft. Anything else is approved in Plume.
+				$pressable = (int) $found['until'] >= \time() && \in_array( $then, [ 'publish', 'draft' ], true );
+				$may_press = self::$offered && $pressable;
 
 				$request    = self::request( $found['version'] );
 				$controller = self::controller();
 				$preview    = $controller->check_execute_permission( $request );
-				$preview    = \is_wp_error( $preview ) ? $preview : $controller->preview_plan( $request );
+				$preview    = \is_wp_error( $preview ) ? $preview : $controller->preview_plan( $request, $may_press );
 				if ( \is_wp_error( $preview ) ) {
 					return $card + [
 						'status'  => 'review',
@@ -228,16 +254,26 @@ final class OutsideCard {
 				}
 
 				$preview = $preview->get_data();
-				$key     = ToolExecutor::plan_transient_key( $user_id, $found['version'] );
+				$card   += [
+					'title'       => $post ? \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : (string) ( $plan['title'] ?? '' ),
+					'post_status' => $now,
+					'is_new'      => null === $post,
+					'before'      => (string) ( $preview['post']['content'] ?? '' ),
+					'after'       => (string) $preview['proposed'],
+					'changes'     => $preview['changes'] ?? null,
+					'skipped'     => $preview['skipped'] ?? null,
+				];
 				// Read again: the preview notes on it what the person has been shown.
 				$plan = \get_transient( $key );
-				$post = $found['post'] ? \get_post( $found['post'] ) : null;
-				$now  = $post ? $post->post_status : 'draft';
-				$then = (string) ( $plan['post_status'] ?? '' );
-				$then = '' === $then ? $now : $then;
-				// A button says Publish or Save draft. Anything else is approved in Plume.
-				if ( ! \is_array( $plan ) || ! \in_array( $then, [ 'publish', 'draft' ], true ) ) {
-					return $card + [ 'status' => 'review' ];
+				if ( ! $may_press || ! \is_array( $plan ) ) {
+					// Where all that is missing is the switch in Settings, which only an
+					// administrator has, the card says which.
+					$switch = $pressable && self::$drawn && ! self::$offered && \current_user_can( 'manage_options' )
+						? \WP_Application_Passwords::get_user_application_password( $user_id, OutsideServer::app_id() )
+						: null;
+
+					// Its name as Settings has it, so that the person can find the switch.
+					return $card + [ 'status' => 'review' ] + ( $switch ? [ 'approve_in' => (string) $switch['name'] ] : [] );
 				}
 
 				$code = \wp_generate_password( 32, false );
@@ -249,16 +285,9 @@ final class OutsideCard {
 				self::keep( $found, $user_id, $plan );
 
 				return $card + [
-					'status'      => 'waiting',
-					'title'       => $post ? \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : (string) ( $plan['title'] ?? '' ),
-					'post_status' => $now,
-					'saves_as'    => $then,
-					'is_new'      => null === $post,
-					'before'      => (string) ( $preview['post']['content'] ?? '' ),
-					'after'       => (string) $preview['proposed'],
-					'changes'     => $preview['changes'],
-					'skipped'     => $preview['skipped'],
-					'code'        => $code,
+					'status'   => 'waiting',
+					'saves_as' => $then,
+					'code'     => $code,
 				];
 			},
 			$args

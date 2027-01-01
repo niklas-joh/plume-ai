@@ -121,6 +121,84 @@ describe( 'Card', () => {
 		} );
 	} );
 
+	it( 'shows the text to an app that may not approve, with no button to press it through', async () => {
+		callTool.mockResolvedValueOnce( {
+			...WAITING,
+			status: 'review',
+			code: undefined,
+			saves_as: undefined,
+		} );
+		await render();
+
+		expect( container.textContent ).toContain( 'Autumn menu' );
+		expect( container.textContent ).toContain( 'Soup is back.' );
+		expect(
+			[ ...container.querySelectorAll( 'button' ) ].map(
+				( one ) => one.textContent
+			)
+		).toEqual( [ 'Review in Plume' ] );
+	} );
+
+	it( 'says where to turn approving on, and looks again when it comes back into view', async () => {
+		let state = 'visible';
+		Object.defineProperty( document, 'visibilityState', {
+			configurable: true,
+			get: () => state,
+		} );
+		callTool
+			.mockResolvedValueOnce( {
+				...WAITING,
+				status: 'review',
+				code: undefined,
+				approve_in: 'Claude Desktop',
+			} )
+			.mockResolvedValueOnce( WAITING );
+		await render();
+		expect( container.textContent ).toContain(
+			'Turn on “Approve in Claude Desktop” under Plume AI, Settings, Features.'
+		);
+
+		for ( const next of [ 'hidden', 'visible' ] ) {
+			state = next;
+			await act( async () => {
+				document.dispatchEvent( new Event( 'visibilitychange' ) );
+			} );
+		}
+
+		expect( button( 'Save draft' ) ).toBeDefined();
+		expect( container.textContent ).not.toContain( 'Turn on' );
+		delete document.visibilityState;
+	} );
+
+	it( 'keeps what it shows when looking again fails', async () => {
+		let state = 'visible';
+		Object.defineProperty( document, 'visibilityState', {
+			configurable: true,
+			get: () => state,
+		} );
+		callTool
+			.mockResolvedValueOnce( {
+				...WAITING,
+				status: 'review',
+				code: undefined,
+				approve_in: 'Claude Desktop',
+			} )
+			.mockRejectedValueOnce( new Error( 'busy' ) );
+		await render();
+
+		for ( const next of [ 'hidden', 'visible' ] ) {
+			state = next;
+			await act( async () => {
+				document.dispatchEvent( new Event( 'visibilitychange' ) );
+			} );
+		}
+
+		expect( callTool ).toHaveBeenCalledTimes( 2 );
+		expect( container.textContent ).toContain( 'Soup is back.' );
+		expect( container.textContent ).toContain( 'Turn on' );
+		delete document.visibilityState;
+	} );
+
 	it( 'shows links in the text without following them', async () => {
 		callTool.mockResolvedValueOnce( WAITING );
 		await render();

@@ -360,9 +360,11 @@ class PlansRestController {
 	 *                     where to see it in the theme and what it links to (see DraftPage::view()).
 	 *                     For a change to a post, `saves` is the body applying would store.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
+	 * @param bool             $note    False for a view nothing can be approved from, which leaves
+	 *                                  the stored plan as it is. The route always notes.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function preview_plan( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+	public function preview_plan( \WP_REST_Request $request, bool $note = true ): \WP_REST_Response|\WP_Error {
 		$user_id = \get_current_user_id();
 		$plan    = $this->load_plan( $user_id, (string) $request->get_param( 'id' ) );
 		if ( $plan instanceof \WP_Error ) {
@@ -379,7 +381,7 @@ class PlansRestController {
 			return $this->applier_error( $preview );
 		}
 
-		if ( isset( $preview['seen_state'] ) ) {
+		if ( $note && isset( $preview['seen_state'] ) ) {
 			$key = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
 			// The plan may have been discarded or replaced since this request first read it.
 			PageChangeRequest::read_afresh();
@@ -392,8 +394,8 @@ class PlansRestController {
 				// Or a late approval is not recorded on its chat.
 				ChatPostActions::extend_plan_message( $user_id, (string) $request->get_param( 'id' ), HOUR_IN_SECONDS );
 			}
-			unset( $preview['seen_state'] );
 		}
+		unset( $preview['seen_state'] );
 
 		if ( 'create' === ( $plan['plan_type'] ?? 'create' ) && 'post' === ( $plan['post_type'] ?? 'post' ) ) {
 			$preview += DraftPage::view( (string) $request->get_param( 'id' ), $plan, (string) $preview['proposed'] );

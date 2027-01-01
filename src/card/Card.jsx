@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import PlanChanges from '../admin/components/Chat/PlanChanges';
 import InlineDiff from '../shared/diff/InlineDiff';
 import { setOutsideAddress } from '../shared/diff/siteAddress';
@@ -39,6 +39,8 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 	const card = useRef();
 	const status = useRef();
 	status.current = view?.status;
+	const switchedOff = useRef();
+	switchedOff.current = view?.approve_in;
 	const which = { suggestion, version };
 
 	const show = async () => {
@@ -47,7 +49,8 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 			setOutsideAddress( next.home );
 			setView( next );
 		} catch {
-			setView( { status: 'review' } );
+			// A card that already shows something keeps it, and looks again later.
+			setView( ( old ) => old ?? { status: 'review' } );
 		}
 	};
 
@@ -55,6 +58,11 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 	// sight. It is asked then, never on a timer.
 	const check = async () => {
 		if ( ! [ 'waiting', 'review' ].includes( status.current ) ) {
+			return;
+		}
+		// Approving may have been turned on since.
+		if ( switchedOff.current ) {
+			await show();
 			return;
 		}
 		const now = await callTool( 'plume-check-suggestion', which ).catch(
@@ -127,6 +135,9 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 	const folded = FOLDED[ view?.status ];
 	const approved = view?.status === 'approved';
 	const waiting = view?.status === 'waiting';
+	// Also what can only be approved in Plume, which comes with its text and no approval code.
+	const readable =
+		waiting || ( view?.status === 'review' && view.after !== undefined );
 	const postStatus = view?.post_status ?? 'draft';
 	const isLive = postStatus === 'publish';
 
@@ -160,7 +171,7 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 				</header>
 			) }
 
-			{ waiting && (
+			{ readable && (
 				// Links are there to be read. The handler also sees a link opened by key.
 				<div
 					className="plume-card__body"
@@ -191,6 +202,8 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 					<p
 						className={ `plume-card__status${
 							approved ? ' plume-card__status--done' : ''
+						}${
+							view.approve_in ? ' plume-card__status--hint' : ''
 						}` }
 						role="status"
 					>
@@ -200,6 +213,16 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 								: __( 'Draft saved', 'plume' ) ) }
 						{ waiting && failed }
 						{ view.status === 'review' && view.message }
+						{ view.status === 'review' &&
+							view.approve_in &&
+							sprintf(
+								/* translators: %s: name of the AI app. */
+								__(
+									'Turn on “Approve in %s” under Plume AI, Settings, Features.',
+									'plume'
+								),
+								view.approve_in
+							) }
 					</p>
 					{ waiting && (
 						<>

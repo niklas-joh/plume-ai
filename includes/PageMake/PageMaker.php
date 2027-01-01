@@ -35,6 +35,13 @@ final class PageMaker {
 	public const META = '_plume_page_check';
 
 	/**
+	 * Post meta: the website a page's words came from. Its words are that website's, not the author's.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const FROM_SITE = '_plume_page_from_site';
+
+	/**
 	 * Longest page title, in characters.
 	 *
 	 * @since NEXT_VERSION
@@ -145,6 +152,10 @@ final class PageMaker {
 		// The page a new version was written from.
 		if ( ! empty( $card['from'] ) ) {
 			$shown['from'] = (string) $card['from'];
+		}
+		// The website its words came from.
+		if ( ! empty( $card['from_site'] ) ) {
+			$shown['from_site'] = (string) $card['from_site'];
 		}
 		// The page's number stays on the message, so the card opens it after the kept list has gone.
 		if ( ! empty( $card['post_id'] ) ) {
@@ -284,7 +295,8 @@ final class PageMaker {
 			return new \WP_Error( 'plume_page_would_alter', \__( 'WordPress would change parts of this page when saving it as you, so it was not made. Ask an administrator to make it.', 'plume' ), [ 'status' => 403 ] );
 		}
 
-		$post_id = PageBuilder::insert( $title, $content, $user_id );
+		$site    = (string) ( $list['from_site'] ?? '' );
+		$post_id = PageBuilder::insert( $title, $content, $user_id, 0, '' === $site ? [] : [ self::FROM_SITE => $site ] );
 		if ( \is_wp_error( $post_id ) ) {
 			return self::not_saved();
 		}

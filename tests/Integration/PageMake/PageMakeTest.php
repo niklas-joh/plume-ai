@@ -151,7 +151,7 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A page resting on another website waits for its words, both before and after the rules.
+	 * A page resting on another website waits for its address or words, both before and after the rules.
 	 *
 	 * @return void
 	 */
@@ -159,8 +159,8 @@ class PageMakeTest extends IntegrationTestCase {
 		$offered = array_column( ( new ToolRegistry() )->get_available(), 'description', 'name' );
 		$result  = ( new PageTools() )->plan( [ 'title' => 'Our bakery' ], get_current_user_id() );
 
-		$this->assertStringContainsString( PageTools::WORDS_FIRST, $offered['plan_page'] );
-		$this->assertStringContainsString( PageTools::WORDS_FIRST, $result['rules'] );
+		$this->assertStringContainsString( PageTools::words_first(), $offered['plan_page'] );
+		$this->assertStringContainsString( PageTools::words_first(), $result['rules'] );
 	}
 
 	/**

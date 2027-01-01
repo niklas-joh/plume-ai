@@ -12,6 +12,7 @@ namespace Plume\Extension;
 use Plume\Proxy\LicenceLink;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\TierSync;
+use Plume\Web\TiedRequest;
 use WP_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -68,6 +69,7 @@ final class Api {
 		'posts.schedule',
 		'registration.ensure',
 		'tier.sync',
+		'web.request',
 	];
 
 	/**
@@ -154,5 +156,34 @@ final class Api {
 	 */
 	public static function start_background_run( string $skill, int $user_id, int $budget, int $delay = 0 ): int|WP_Error { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found, Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- The released signature.
 		return new WP_Error( 'background_runs_moved', __( 'This version of Plume AI no longer runs background tasks.', 'plume' ) );
+	}
+
+	/**
+	 * Whether this server can ask an outside address safely, which needs cURL and no proxy.
+	 *
+	 * Capability: 'web.request'.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function can_request_web(): bool {
+		return TiedRequest::can();
+	}
+
+	/**
+	 * Ask an address on the public internet once, connecting only to the address that was checked.
+	 * Redirects are not followed, so each one is passed here again.
+	 *
+	 * Capability: 'web.request'.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $url  A full http or https address.
+	 * @param array  $args Optional `method` (GET or HEAD), `ports`, `timeout`, `bytes` and `agent`.
+	 * @return array{found: string, url: string, response: array<string,mixed>|WP_Error|null} `found` is
+	 *         `public` when it was asked, and otherwise `local`, `private`, `none`, `failed`, `untied`
+	 *         or `refused`.
+	 */
+	public static function web_request( string $url, array $args = [] ): array {
+		return TiedRequest::send( $url, $args );
 	}
 }

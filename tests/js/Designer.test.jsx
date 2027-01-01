@@ -38,11 +38,7 @@ describe( 'DesignButton', () => {
 	const render = () =>
 		act( () => {
 			root.render(
-				<DesignButton
-					name="Mosaic"
-					swatch="#123456"
-					onClick={ () => {} }
-				/>
+				<DesignButton name="Mosaic" swatch="#123456" onClick={ () => {} } />
 			);
 		} );
 
@@ -107,10 +103,10 @@ describe( 'DesignerModal', () => {
 			method: 'POST',
 			data: { design: 'mosaic' },
 		} );
-		expect( onUsed ).toHaveBeenCalledWith( 'mosaic', {
-			name: 'Mosaic',
-			swatch: '#111',
-		} );
+		expect( onUsed ).toHaveBeenCalledWith(
+			'mosaic',
+			{ name: 'Mosaic', swatch: '#111' }
+		);
 		expect( onClose ).toHaveBeenCalled();
 	} );
 
@@ -293,9 +289,7 @@ describe( 'DesignerModal', () => {
 		await act( async () =>
 			container
 				.querySelectorAll( 'iframe' )
-				.forEach( ( frame ) =>
-					frame.dispatchEvent( new Event( 'load' ) )
-				)
+				.forEach( ( frame ) => frame.dispatchEvent( new Event( 'load' ) ) )
 		);
 
 		expect( container.querySelector( 'iframe' ) ).toBeNull();
@@ -427,11 +421,7 @@ describe( 'DesignerModal', () => {
 		await adjust( 'Roomy' );
 
 		expect(
-			[
-				...container.querySelectorAll(
-					'.plume-designer__preview iframe'
-				),
-			]
+			[ ...container.querySelectorAll( '.plume-designer__preview iframe' ) ]
 				.at( -1 )
 				.getAttribute( 'src' )
 		).toBe(
@@ -481,10 +471,10 @@ describe( 'DesignerModal', () => {
 			},
 		} );
 		expect( sent().data ).toEqual( { design: made.id } );
-		expect( onUsed ).toHaveBeenCalledWith( made.id, {
-			name: 'My Mosaic',
-			swatch: '#111',
-		} );
+		expect( onUsed ).toHaveBeenCalledWith(
+			made.id,
+			{ name: 'My Mosaic', swatch: '#111' }
+		);
 	} );
 
 	it( 'does not use a design that could not be saved', async () => {

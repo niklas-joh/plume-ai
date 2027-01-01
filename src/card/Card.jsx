@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import PlanChanges from '../admin/components/Chat/PlanChanges';
 import InlineDiff from '../shared/diff/InlineDiff';
 import { setOutsideAddress } from '../shared/diff/siteAddress';
@@ -39,6 +39,8 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 	const card = useRef();
 	const status = useRef();
 	status.current = view?.status;
+	const switchedOff = useRef();
+	switchedOff.current = view?.approve_in;
 	const which = { suggestion, version };
 
 	const show = async () => {
@@ -55,6 +57,11 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 	// sight. It is asked then, never on a timer.
 	const check = async () => {
 		if ( ! [ 'waiting', 'review' ].includes( status.current ) ) {
+			return;
+		}
+		// Approving may have been turned on since.
+		if ( switchedOff.current ) {
+			await show();
 			return;
 		}
 		const now = await callTool( 'plume-check-suggestion', which ).catch(
@@ -194,6 +201,8 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 					<p
 						className={ `plume-card__status${
 							approved ? ' plume-card__status--done' : ''
+						}${
+							view.approve_in ? ' plume-card__status--hint' : ''
 						}` }
 						role="status"
 					>
@@ -203,6 +212,16 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 								: __( 'Draft saved', 'plume' ) ) }
 						{ waiting && failed }
 						{ view.status === 'review' && view.message }
+						{ view.status === 'review' &&
+							view.approve_in &&
+							sprintf(
+								/* translators: %s: name of the AI app. */
+								__(
+									'Turn on “Approve in %s” under Plume AI, Settings, Features.',
+									'plume'
+								),
+								view.approve_in
+							) }
 					</p>
 					{ waiting && (
 						<>

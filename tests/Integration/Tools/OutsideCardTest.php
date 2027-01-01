@@ -111,6 +111,7 @@ class OutsideCardTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Soup is back.', $shown['after'] );
 		$this->assertArrayNotHasKey( 'code', $shown );
 		$this->assertArrayNotHasKey( 'saves_as', $shown );
+		$this->assertSame( 'Claude Desktop', $shown['approve_in'] );
 		$this->assertSame( 'refused', $this->decide( $first, 'guess' )['status'] );
 
 		unset( $GLOBALS['wp_rest_application_password_uuid'] );
@@ -251,6 +252,25 @@ class OutsideCardTest extends IntegrationTestCase {
 		$this->assertSame( 'review', $shown['status'] );
 		$this->assertStringContainsString( 'Soup is back.', $shown['after'] );
 		$this->assertArrayNotHasKey( 'code', $shown );
+		$this->assertArrayNotHasKey( 'approve_in', $shown );
+	}
+
+	/**
+	 * Only someone who can change Settings is told to.
+	 *
+	 * @return void
+	 */
+	public function test_an_author_is_not_sent_to_settings(): void {
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$made   = \WP_Application_Passwords::create_new_application_password( $author, [ 'name' => 'Claude Desktop' ] );
+		wp_set_current_user( $author );
+		$this->use_app( (string) $made[1]['uuid'] );
+		$this->connect();
+
+		$shown = $this->show( $this->suggest( self::POST ) );
+
+		$this->assertSame( 'review', $shown['status'] );
+		$this->assertArrayNotHasKey( 'approve_in', $shown );
 	}
 
 	/**

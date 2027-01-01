@@ -134,6 +134,12 @@ body {
 	font-weight: 600;
 }
 
+.plume-card__status--hint {
+	color: var(--plume-color-text-secondary);
+	font-size: var(--plume-text-sm);
+	font-weight: 400;
+}
+
 .plume-card__status--done {
 	color: var(--plume-color-success-text);
 }

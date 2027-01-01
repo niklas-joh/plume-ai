@@ -139,6 +139,37 @@ describe( 'Card', () => {
 		).toEqual( [ 'Review in Plume' ] );
 	} );
 
+	it( 'says where to turn approving on, and looks again when it comes back into view', async () => {
+		let state = 'visible';
+		Object.defineProperty( document, 'visibilityState', {
+			configurable: true,
+			get: () => state,
+		} );
+		callTool
+			.mockResolvedValueOnce( {
+				...WAITING,
+				status: 'review',
+				code: undefined,
+				approve_in: 'Claude Desktop',
+			} )
+			.mockResolvedValueOnce( WAITING );
+		await render();
+		expect( container.textContent ).toContain(
+			'Turn on “Approve in Claude Desktop” under Plume AI, Settings, Features.'
+		);
+
+		for ( const next of [ 'hidden', 'visible' ] ) {
+			state = next;
+			await act( async () => {
+				document.dispatchEvent( new Event( 'visibilitychange' ) );
+			} );
+		}
+
+		expect( button( 'Save draft' ) ).toBeDefined();
+		expect( container.textContent ).not.toContain( 'Turn on' );
+		delete document.visibilityState;
+	} );
+
 	it( 'shows links in the text without following them', async () => {
 		callTool.mockResolvedValueOnce( WAITING );
 		await render();

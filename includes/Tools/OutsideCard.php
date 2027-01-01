@@ -239,8 +239,8 @@ final class OutsideCard {
 				$then = '' === $then ? $now : $then;
 				// No new code once the time to approve has passed, however often the card is shown.
 				// A button says Publish or Save draft. Anything else is approved in Plume.
-				$may_press = self::$offered && (int) $found['until'] >= \time()
-					&& \in_array( $then, [ 'publish', 'draft' ], true );
+				$pressable = (int) $found['until'] >= \time() && \in_array( $then, [ 'publish', 'draft' ], true );
+				$may_press = self::$offered && $pressable;
 
 				$request    = self::request( $found['version'] );
 				$controller = self::controller();
@@ -266,7 +266,11 @@ final class OutsideCard {
 				// Read again: the preview notes on it what the person has been shown.
 				$plan = \get_transient( $key );
 				if ( ! $may_press || ! \is_array( $plan ) ) {
-					return $card + [ 'status' => 'review' ];
+					// Where all that is missing is the switch in Settings, which only an
+					// administrator has, the card says which.
+					$switch = $pressable && self::$drawn && ! self::$offered && \current_user_can( 'manage_options' );
+
+					return $card + [ 'status' => 'review' ] + ( $switch ? [ 'approve_in' => OutsideServer::app_name( $user_id ) ] : [] );
 				}
 
 				$code = \wp_generate_password( 32, false );

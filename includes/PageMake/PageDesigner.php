@@ -371,10 +371,6 @@ final class PageDesigner {
 	 * @return array<string, mixed>
 	 */
 	private static function with_fonts( array $design, array $slugs ): array {
-		if ( ! $slugs ) {
-			unset( $design['fonts'] );
-			return $design;
-		}
 		$fill = static function ( string $css ) use ( $slugs ): string {
 			foreach ( [ 'heading', 'body' ] as $role ) {
 				$place = "var(--pl-{$role}-font)";

@@ -405,6 +405,24 @@ class DesignFontsTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( '--pl-body-font', $content );
 	}
 
+	public function test_no_font_name_of_plumes_own_is_saved_when_no_font_can_be_added(): void {
+		[ $id, $response ] = $this->designed(
+			[ 'keep_fonts' => false ],
+			[
+				'fonts' => [
+					'heading' => 'No Such Font',
+					'body'    => 'Nor This One',
+				],
+			]
+		);
+
+		$this->assertArrayHasKey( 'notice', $response->get_data() );
+		$content = self::read( $this->made( $id ) );
+		$this->assertStringNotContainsString( '--pl-heading-font', $content );
+		$this->assertStringNotContainsString( '--pl-body-font', $content );
+		$this->assertStringContainsString( 'letter-spacing:0', $content );
+	}
+
 	public function test_new_fonts_are_refused_before_any_credit_to_someone_who_may_not_add_them(): void {
 		wp_set_current_user( self::$editor_user_id );
 

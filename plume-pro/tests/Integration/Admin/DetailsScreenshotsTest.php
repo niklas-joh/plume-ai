@@ -1,6 +1,6 @@
 <?php
 /**
- * Integration tests for the pictures in Plume Pro's details window.
+ * Integration tests for Plume Pro's details window.
  *
  * @package Plume\Pro\Tests\Integration\Admin
  */
@@ -64,6 +64,40 @@ class DetailsScreenshotsTest extends IntegrationTestCase {
 		$details = $this->details( [ 'description' => 'Upgrade Plume Pro to latest.' ] );
 
 		$this->assertSame( [ 'description', 'screenshots' ], array_keys( $details->sections ) );
+	}
+
+	/**
+	 * The SDK's stand-in line gives way to what the installed readme says.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_up_to_date_site_reads_the_installed_readme(): void {
+		$details = apply_filters(
+			'plugins_api',
+			(object) [
+				'name'     => 'Plume Pro',
+				'sections' => [ 'description' => 'Upgrade Plume Pro to latest.' ],
+			],
+			'plugin_information',
+			(object) [ 'slug' => 'plume-pro' ]
+		);
+
+		$this->assertSame( [ 'description', 'screenshots', 'faq', 'changelog' ], array_keys( $details->sections ) );
+		$this->assertStringContainsString( 'Plume Pro is an add-on for Plume AI', $details->sections['description'] );
+		$this->assertStringNotContainsString( 'to latest', $details->sections['description'] );
+	}
+
+	/**
+	 * A newer release's readme, which the SDK passes on, is not replaced by the installed one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_newer_releases_description_is_kept(): void {
+		$details = $this->details( [ 'description' => 'What the next release does' ] );
+
+		$this->assertSame( 'What the next release does', $details->sections['description'] );
 	}
 
 	/**

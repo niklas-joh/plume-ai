@@ -1,6 +1,6 @@
 <?php
 /**
- * Pictures of Plume Pro in its plugin details window.
+ * What Plume Pro shows in its plugin details window.
  *
  * @package Plume\Pro
  */
@@ -14,10 +14,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Adds a Screenshots tab to WordPress's details window for Plume Pro.
+ * Fills what the Freemius SDK leaves out of WordPress's details window for Plume Pro.
  *
- * The Freemius SDK fills that window from readme.txt, which holds captions but no picture files, so
- * the pictures ship with the plugin.
+ * The SDK passes on readme content only when it has a newer version, and a readme holds no picture
+ * files. So an up-to-date site is shown the installed readme.txt, and the pictures ship with the plugin.
  *
  * @since NEXT_VERSION
  */
@@ -40,13 +40,13 @@ final class DetailsScreenshots {
 	}
 
 	/**
-	 * Add the Screenshots tab, straight after the Description.
+	 * Add the installed readme where the SDK has none, and the Screenshots tab after the Description.
 	 *
 	 * @since NEXT_VERSION
 	 * @param mixed  $result The plugin information so far: an object, or false.
 	 * @param string $action The plugins_api action.
 	 * @param mixed  $args   The plugins_api arguments.
-	 * @return mixed The same value, or for Plume Pro a copy with the pictures.
+	 * @return mixed The same value, or for Plume Pro a copy with the added sections.
 	 */
 	public static function add( $result, $action, $args ) {
 		if ( 'plugin_information' !== $action || ! is_object( $result ) || 'plume-pro' !== ( $args->slug ?? '' ) ) {
@@ -66,6 +66,10 @@ final class DetailsScreenshots {
 
 		$sections = (array) ( $result->sections ?? [] );
 		unset( $sections['screenshots'] );
+		// With nothing newer, the SDK's whole content is this line.
+		if ( ( $sections['description'] ?? '' ) === 'Upgrade ' . ( $result->name ?? '' ) . ' to latest.' ) {
+			$sections = array_merge( $sections, ReadmeSections::from_file( PLUME_PRO_DIR . 'readme.txt' ) );
+		}
 		$index = array_search( 'description', array_keys( $sections ), true );
 		$after = ( false === $index ) ? count( $sections ) : $index + 1; // Append after last section if no description.
 

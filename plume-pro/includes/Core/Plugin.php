@@ -80,6 +80,8 @@ final class Plugin {
 		add_filter( 'site_transient_update_plugins', [ UpdateGuard::class, 'remove_unusable_update' ] );
 		// Also before the compatibility check: the details window is where a site reads about an update.
 		DetailsScreenshots::register();
+		// Priority 30: after the Freemius SDK and the screenshots, so every tab of the window says it.
+		add_filter( 'plugins_api', [ UpdateGuard::class, 'explain_in_details' ], 30, 3 );
 		// The same hook register_deactivation_hook() adds, written out so it needs no function that a
 		// unit test would have to stub. Removes Plume Pro's scheduled work when it is switched off.
 		add_action( 'deactivate_' . PLUME_PRO_BASENAME, [ self::class, 'deactivate' ] );

@@ -20,7 +20,7 @@ Start free with Plume credits: chat, post drafts, SEO and images need no API key
 
 * **Chat** that knows your site and can search your content.
 * **Write a post** from a topic or your notes, and review it before it is saved.
-* **Create a page** in your theme's look, ready in the WordPress editor. Or give the address of a page on your old website, and Plume writes a new one from its words.
+* **Create a page** in your theme's look, ready in the WordPress editor. Choose one of six ready-made designs, or let Plume design the page for you on WordPress 7.0 and later. Or give the address of a page on your old website, and Plume writes a new one from its words.
 * **Change a page by asking**: new wording, opening hours, a button or a new order, with Undo. For the WordPress editor, plus smaller changes to Elementor 3.31+ pages from Plume's chat. Not for Divi or other page builders.
 * **Edit beside your post**: rewrite, shorten or expand any part.
 * **SEO**: titles, descriptions, excerpts and image alt text, from one overview of your posts.
@@ -37,6 +37,7 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 * Nothing is sent to Plume unless you choose Plume credits, turn on usage sharing or connect to remove photo backgrounds.
 * Removing a photo's background sends the photo through Plume's service to Cloudflare, whichever AI you write with.
 * With Plume credits, request statistics, including your domain, are recorded. You can turn them off in Settings.
+* If you let other AI apps reach Plume in Settings, what an app reads, including drafts you can see, goes to that app's AI company.
 * Your content goes to the AI you choose. Chat history stays in your WordPress database, and your own API keys are stored encrypted.
 
 == Screenshots ==
@@ -75,15 +76,91 @@ Nothing in this version. Version 3.0, planned for the end of January 2027, is st
 
 Anyone who can edit posts (images also need permission to upload files). Administrators can limit this in Settings.
 
-= Can other AI apps work on my site? =
-
-Yes, once you switch it on under Plume AI, Settings, Features. It works through WordPress's own MCP plugin. An app can read your content and suggest changes, which you approve in Plume. Some apps can also show a suggested post inside the conversation, with a button to publish it or save it as a draft. That is off until an administrator allows their own app in the same place, and once it is on, anything holding that app's password can approve its suggestions, so allow only apps you trust. Page changes are still approved on your site. Ask the app to adjust a suggestion that still waits, or to check what became of it. If you share usage statistics with Plume, approved suggestions are counted. What an app reads, including drafts you can see, goes to that app's AI company. Apps on your computer that sign in with a WordPress application password can connect, such as Claude Code, Cursor, VS Code, and Claude Desktop with a small helper program. The Claude and ChatGPT web and phone apps cannot yet. That password opens the whole WordPress account, so use an account with only the rights you want the app to have.
-
 = Where is the source code? =
 
 At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To build the assets, run `npm install && npm run build` (Node.js 18+). The fonts in `assets/samples/fonts/` are Latin subsets of fonts from [github.com/google/fonts](https://github.com/google/fonts), under the SIL Open Font License.
 
 == Changelog ==
+
+= NEXT_VERSION =
+
+Have Plume design pages in the layout and look you choose, create pictures with your Plume credits, and remove photo backgrounds with one button.
+
+* **Chat**: *New*: See every page change in your own theme right beside the chat, then apply it from there without leaving Plume.
+* **Chat**: *New*: Check a proposed post change in the panel beside the chat while keeping the conversation going.
+* **Chat**: *New*: Find chat on your site, even if you had switched it off, and choose who can use Plume under Settings, Features.
+* **Chat**: *New*: Build your Elementor pages by asking: move sections, remove what does not fit, or add cards and questions that match the ones already there.
+* **Chat**: *New*: Ask Plume to change words, links and pictures on any Elementor page, see the result beside the chat, and publish it when you are ready.
+* **Chat**: *New*: Enjoy each new post in your own theme beside the chat, with the latest change clearly outlined.
+* **Chat**: *New*: Come back to any new draft for up to a week, then save, schedule or publish it straight from where you read it.
+* **Chat**: *New*: See exactly what changed in a post, straight from the chat where you gave the go-ahead.
+* **Chat**: *New*: Discover the next step for each post, whether SEO details, a featured image or links, suggested right beneath the chat reply.
+* **Chat**: *New*: Know how long a post is now and how long it will be after a rewrite, before you approve it.
+* **Chat**: *New*: See when text inside shortcodes was left out of a new version of a page.
+* **Chat**: *Fix*: Open a proposed post change in the editor and find it already applied, ready to finish and publish.
+* **Chat**: *Fix*: Preview every block and picture a chat-proposed change would add, such as a post list or news feed, before giving your approval.
+* **Chat**: *Fix*: Ask chat to edit a post and keep links and images in the parts you leave unchanged.
+* **Chat**: *Fix*: Ask chat to change a page and check it on that same page, while posts continue to open beside the chat.
+* **Chat**: *Fix*: Ask for another change before approving and Plume builds on what you are already reviewing.
+* **Chat**: *Fix*: Ask for changes to a new post draft and Plume works from the version in front of you.
+* **Chat**: *Fix*: Save a post from chat and keep all quotes, code, links and special characters just as written.
+* **Chat**: *Fix*: See a post from chat exactly as it will be saved, before you approve it.
+* **Chat**: *Fix*: Get your chat reply even if your connection drops while Plume is writing, it appears as soon as it is ready.
+* **Chat**: *Fix*: See on the chat screen which changes need your approval and which are saved straight away.
+* **Chat**: Use fewer credits on everyday chat messages, while making a new page takes more.
+* **Editor**: *New*: Ask for page changes in the chat beside your editor, pick a section to focus on just that part, and undo with one click, with each request counted as a chat message.
+* **Editor**: *New*: Ask Plume to change your whole post or just the paragraph you have selected, and see the edit made in place with one Undo to go back.
+* **Editor**: *New*: Chat with Plume beside your post and pick up the same conversation in the editor or on Plume's own screen whenever it suits you.
+* **Editor**: *Fix*: Keep your conversation when you open a page or post in the editor, whether you are on a computer or a phone.
+* **Images**: *New*: Make featured images with your Plume credits, no key to set up, and see the credit cost before you press the button.
+* **Images**: *New*: Remove the background from a photo in your Media Library with one button, free on every plan.
+* **Images**: *New*: Pick the AI that makes your pictures, with Google Gemini as the recommended choice, and check or change your selection in Settings.
+* **Images**: *Fix*: Keep picture making in check on busy sites, with a shared limit of 100 pictures an hour for an AI connected in WordPress.
+* **Images**: *Fix*: Get pictures in the shape you have chosen when using your own OpenAI key.
+* **Images**: *Fix*: Use your theme colours with the Duotone, Risograph and Line art looks, each of which keeps its distinctive style.
+* **SEO**: *New*: Write SEO details one field at a time and accept or decline each suggestion on its own, so your choices are always yours.
+* **SEO**: *Fix*: Write SEO titles and descriptions with Plume and see them applied on your pages when using Slim SEO, SmartCrawl, Squirrly or Jetpack.
+* **SEO**: *Fix*: See the SEO titles and descriptions you have saved with All in One SEO, SEOPress, The SEO Framework or no plugin, ready to apply on the SEO screen.
+* **SEO**: *Fix*: Generate SEO details with the AI you connected in WordPress and receive a complete reply every time.
+* **AI services**: *Fix*: See clearly when the AI connected in WordPress cannot answer, with a pointer to where you can check it.
+* **Settings**: *New*: Find Plume straight from the Plugins screen, alongside the rest of your site's tools.
+* **Settings**: *New*: See when version 3.0 is planned, at the end of January 2027, and start getting ready at your own pace.
+* **General**: *New*: Let Plume design a new page for you on WordPress 7.0 and up: pick one of six layouts and one of eight looks, such as Professional, Playful or Painted, or ask for a surprise.
+* **General**: *New*: Choose new fonts, or a page without your header and footer, when Plume designs it for you.
+* **General**: *New*: Give chat the address of a page on your old website, or paste its words, and get a new page written from them.
+* **General**: *New*: Choose from six ready-made page designs, each with its own layout: Clear, Magazine, Mosaic, Showcase with pictures from edge to edge, Sidebar with a coloured rail beside your words, and Poster with very large type.
+* **General**: *New*: Find Plume AI under its new name, Plume AI Agent, your assistant that writes posts, builds pages and handles SEO when you ask.
+* **General**: *New*: Decide who on your site can use Plume, from every contributor to administrators only.
+* **General**: *New*: Review a change on its card before it is saved when Plume has opened another person's post, even with Approve all turned on.
+* **General**: *New*: Include Plume chats in any data export or erasure you run through WordPress, to keep your records complete.
+* **General**: *New*: Create more posts with your monthly credits, as each new draft now uses fewer.
+* **General**: *New*: Give any page Plume made a new design straight from the editor, while keeping every word, link and picture you have changed.
+* **General**: *New*: Adjust a page design's colours, corners, spacing and headings, then save your version to use again.
+* **General**: *New*: Pick the design for your next page straight from the chat, with a preview shown in your own theme.
+* **General**: *New*: Add a section to a page or swap one layout for another just by asking Plume.
+* **General**: *New*: Ask for a new version of a page and get it as a separate draft, leaving your original untouched.
+* **General**: *New*: Ask for a page change from the Plume home screen, check what will be different, and apply it in the editor.
+* **General**: *New*: Find your way faster in a streamlined Plume menu, with your plan, credits and licence gathered in one Settings screen.
+* **General**: *New*: Change any page by asking for new wording, different hours, a new button or a reordered layout, for the whole page or just one section.
+* **General**: *New*: Enjoy a warm, clear new look across all your Plume screens.
+* **General**: *New*: Ask Plume for a page, see it styled in your theme, then open it in the WordPress editor to finish and publish.
+* **General**: *New*: Check a new page at a glance, with the gaps still to fill in and each link shown so you can follow them.
+* **General**: *Fix*: Get pages with an opening heading that builds on the page title, so visitors read something useful from the first line.
+* **General**: *Fix*: Ask Plume to sort out a title that shows twice on a page it made, and see which of the two comes from your theme.
+* **General**: *Fix*: Get times written in digits, such as 8:00, in the pages Plume writes and changes.
+* **General**: *Fix*: Ask Plume for a light page from the chat and get one, even when your site's theme is dark.
+* **General**: *Fix*: Spot links at a glance in the pages Plume builds, with a clear underline in coloured sections and tables.
+* **General**: *Fix*: See a clear button to all your chats on the Plume home screen.
+* **General**: *Fix*: Use Write from post on the Images screen for 1 credit when paying with Plume credits.
+* **General**: *Fix*: Change a page design and see every quote update with it, including those followed by a line with a comma.
+* **General**: *Fix*: See Plume's icons as clear outlines in the WordPress command palette.
+* **General**: *Fix*: Keep words and links easy to read on the coloured sections Plume adds to your pages when using the Kubio, Twenty Twenty-One, Go, Twenty Seventeen, Storefront, OceanWP and ColorMag themes.
+* **General**: *Fix*: See new pages with a single title, full-width sections and contact forms that fit a phone, on more popular themes.
+* **General**: *Fix*: Keep your site connected to Plume, which reconnects by itself when its connection expires.
+* **General**: *Fix*: Work in a cleaner Plume, with screens that show your controls and only the notes that matter.
+* **General**: *Fix*: See what a suggested edit removes, and receive a warning before a rewrite drops special formatting.
+* **General**: *Fix*: Choose which AI writes for you: SEO details, post drafts and picture descriptions all come from the one you pick in Plume.
+* **General**: Keep your public pages light for every visitor.
 
 = 2.7.0 - 2026-12-25 =
 

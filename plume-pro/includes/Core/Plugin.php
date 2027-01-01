@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Core;
 
 use Plume\Extension\Api;
+use Plume\Pro\Admin\DetailsScreenshots;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
@@ -77,8 +78,10 @@ final class Plugin {
 		// Filtered on read, not on save, so the answer follows this request's WordPress version
 		// and covers every place that writes the list, the Freemius SDK included.
 		add_filter( 'site_transient_update_plugins', [ UpdateGuard::class, 'remove_unusable_update' ] );
-		// Priority 20: after the Freemius SDK has filled in the details window at 10.
-		add_filter( 'plugins_api', [ UpdateGuard::class, 'explain_in_details' ], 20, 3 );
+		// Also before the compatibility check: the details window is where a site reads about an update.
+		DetailsScreenshots::register();
+		// Priority 30: after the Freemius SDK and the screenshots, so every tab of the window says it.
+		add_filter( 'plugins_api', [ UpdateGuard::class, 'explain_in_details' ], 30, 3 );
 		// The same hook register_deactivation_hook() adds, written out so it needs no function that a
 		// unit test would have to stub. Removes Plume Pro's scheduled work when it is switched off.
 		add_action( 'deactivate_' . PLUME_PRO_BASENAME, [ self::class, 'deactivate' ] );

@@ -405,6 +405,21 @@ class DesignFontsTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( '--pl-body-font', $content );
 	}
 
+	public function test_a_look_brings_its_own_fonts_without_asking_the_ai(): void {
+		// Painted is Caveat Brush over Karla, of which this collection lists the second.
+		[ $id, $response ] = $this->designed(
+			[
+				'feel'       => 'painted',
+				'keep_fonts' => false,
+			],
+			[ 'fonts' => [ 'heading' => 'Lora' ] ]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ 'body' => 'karla' ], PageList::get( $id )['design']['fonts'] );
+		$this->assertStringNotContainsString( 'font-family--lora', self::read( $this->made( $id ) ) );
+	}
+
 	public function test_no_font_name_of_plumes_own_is_saved_when_no_font_can_be_added(): void {
 		[ $id, $response ] = $this->designed(
 			[ 'keep_fonts' => false ],

@@ -170,6 +170,35 @@ describe( 'Card', () => {
 		delete document.visibilityState;
 	} );
 
+	it( 'keeps what it shows when looking again fails', async () => {
+		let state = 'visible';
+		Object.defineProperty( document, 'visibilityState', {
+			configurable: true,
+			get: () => state,
+		} );
+		callTool
+			.mockResolvedValueOnce( {
+				...WAITING,
+				status: 'review',
+				code: undefined,
+				approve_in: 'Claude Desktop',
+			} )
+			.mockRejectedValueOnce( new Error( 'busy' ) );
+		await render();
+
+		for ( const next of [ 'hidden', 'visible' ] ) {
+			state = next;
+			await act( async () => {
+				document.dispatchEvent( new Event( 'visibilitychange' ) );
+			} );
+		}
+
+		expect( callTool ).toHaveBeenCalledTimes( 2 );
+		expect( container.textContent ).toContain( 'Soup is back.' );
+		expect( container.textContent ).toContain( 'Turn on' );
+		delete document.visibilityState;
+	} );
+
 	it( 'shows links in the text without following them', async () => {
 		callTool.mockResolvedValueOnce( WAITING );
 		await render();

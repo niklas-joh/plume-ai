@@ -49,7 +49,8 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 			setOutsideAddress( next.home );
 			setView( next );
 		} catch {
-			setView( { status: 'review' } );
+			// A card that already shows something keeps it, and looks again later.
+			setView( ( old ) => old ?? { status: 'review' } );
 		}
 	};
 

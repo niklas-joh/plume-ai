@@ -268,9 +268,12 @@ final class OutsideCard {
 				if ( ! $may_press || ! \is_array( $plan ) ) {
 					// Where all that is missing is the switch in Settings, which only an
 					// administrator has, the card says which.
-					$switch = $pressable && self::$drawn && ! self::$offered && \current_user_can( 'manage_options' );
+					$switch = $pressable && self::$drawn && ! self::$offered && \current_user_can( 'manage_options' )
+						? \WP_Application_Passwords::get_user_application_password( $user_id, OutsideServer::app_id() )
+						: null;
 
-					return $card + [ 'status' => 'review' ] + ( $switch ? [ 'approve_in' => OutsideServer::app_name( $user_id ) ] : [] );
+					// Its name as Settings has it, so that the person can find the switch.
+					return $card + [ 'status' => 'review' ] + ( $switch ? [ 'approve_in' => (string) $switch['name'] ] : [] );
 				}
 
 				$code = \wp_generate_password( 32, false );

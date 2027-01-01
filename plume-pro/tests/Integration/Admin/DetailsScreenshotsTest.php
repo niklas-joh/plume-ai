@@ -110,6 +110,8 @@ class DetailsScreenshotsTest extends IntegrationTestCase {
 	public function test_other_plugins_are_left_alone(): void {
 		$this->assertSame( [ 'description' => 'About' ], $this->details( [ 'description' => 'About' ], 'akismet' )->sections );
 		$this->assertFalse( DetailsScreenshots::add( false, 'plugin_information', (object) [ 'slug' => 'plume-pro' ] ) );
+		$other = (object) [ 'sections' => [] ];
+		$this->assertSame( $other, DetailsScreenshots::add( $other, 'query_plugins', (object) [ 'slug' => 'plume-pro' ] ) );
 	}
 
 	/**

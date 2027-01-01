@@ -89,7 +89,7 @@ final class DetailsScreenshots {
 			'plan-my-week.webp'        => __( 'Plan your week now or overnight, skip a week or pause the plan.', 'plume-pro' ),
 			'set-up-your-site.webp'    => __( 'Set up your site: see your homepage in each ready-made design and choose one.', 'plume-pro' ),
 			'site-check.webp'          => __( 'Check your site every month for dead links and missing search descriptions.', 'plume-pro' ),
-			'change-your-address.webp' => __( 'Change your address once, and check every place it appears.', 'plume-pro' ),
+			'change-your-address.webp' => __( 'Change your address once, and check each place found.', 'plume-pro' ),
 		];
 	}
 }

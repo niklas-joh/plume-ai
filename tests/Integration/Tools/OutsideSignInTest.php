@@ -401,6 +401,26 @@ class OutsideSignInTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A connection removed while it is being refreshed stays removed.
+	 *
+	 * @return void
+	 */
+	public function test_a_connection_removed_during_a_refresh_stays_removed(): void {
+		$tokens = $this->connect();
+		$uuid   = \WP_Application_Passwords::get_user_application_passwords( $this->admin )[0]['uuid'];
+
+		// The person removes the connection after the refresh has checked it, and before it writes.
+		$between = function () use ( &$between, $uuid ) {
+			remove_action( 'wp_authenticate_application_password_errors', $between );
+			\WP_Application_Passwords::delete_application_password( $this->admin, $uuid );
+		};
+		add_action( 'wp_authenticate_application_password_errors', $between );
+
+		$this->assertNull( OutsideKeys::refresh( $tokens['refresh_token'] ) );
+		$this->assertSame( '', get_user_meta( $this->admin, 'plume_key_' . $uuid, true ) );
+	}
+
+	/**
 	 * An access token stops after its hour, and a connection left for 30 days ends.
 	 *
 	 * @return void

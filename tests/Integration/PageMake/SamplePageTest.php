@@ -102,6 +102,32 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertSame( $drawn( [] ), $drawn( [ 'plume_corners' => 'neon' ] ) );
 	}
 
+	public function test_the_sample_shows_a_look_in_its_own_colours_unless_the_themes_are_kept(): void {
+		$url   = SamplePage::urls( self::NEW_SITE )[0]['url'];
+		$drawn = function ( array $args ) use ( $url ): string {
+			$this->go_to( add_query_arg( $args, $url ) );
+
+			return preg_replace( '/1[5-9]\d{8}/', 'ID', (string) get_post()->post_content );
+		};
+		// The soft background of the Playful look, on the sample's cards.
+		$playful = $drawn( [ 'plume_feel' => 'playful' ] );
+
+		$this->assertStringContainsString( '#bde8ff', $playful );
+		$this->assertStringNotContainsString(
+			'#bde8ff',
+			$drawn(
+				[
+					'plume_feel'        => 'playful',
+					'plume_own_colours' => '1',
+				]
+			)
+		);
+		$this->assertSame( $drawn( [] ), $drawn( [ 'plume_feel' => 'neon' ] ) );
+
+		do_action( 'wp_enqueue_scripts' );
+		$this->assertStringContainsString( 'bagel-fat-one-400.woff2', implode( '', (array) wp_styles()->get_data( 'plume-sample-feel', 'after' ) ) );
+	}
+
 	public function test_a_look_that_does_not_exist_gets_the_ordinary_site(): void {
 		$url = add_query_arg( SamplePage::QUERY, 'neon', SamplePage::urls( self::NEW_SITE )[0]['url'] );
 

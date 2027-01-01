@@ -21,8 +21,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * "Design it for me": the AI writes styling for the page's sections, in a style or as it likes.
- * The words stay as they are, the AI never writes block code, and only what DesignCss allows is
+ * "Design it for me": the AI writes styling for the page's sections, in a style (its layout) and
+ * a look (its character, see DesignFeels) or as it likes. The words stay as they are, the AI never writes block code, and only what DesignCss allows is
  * kept. The design is stored with the kept list, so that the card and the page are drawn from it.
  *
  * @since NEXT_VERSION
@@ -154,24 +154,46 @@ final class PageDesigner {
 	}
 
 	/**
-	 * The styles a page can be designed in, with what each asks of the AI.
+	 * The styles a page can be designed in, which are its layouts. Each says where things go, and
+	 * then how it draws them when no look of its own was picked.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array<string, string> Style => direction.
+	 * @return array<string, array{0: string, 1: string}> Style => layout and own look.
 	 */
 	private static function directions(): array {
 		// Before 7.2 one styling has to fit every width, so fixed columns cannot be asked for.
 		$one = ! in_array( 'mobile', self::screens(), true );
 
 		return [
-			'clear'        => 'Clear: simple and quiet, never faint. Generous even space, a narrow reading measure, one left edge or centre line down the whole page. The headline owns the first screen, about 4rem to 6rem on a computer, in regular weight. Mostly one background, at most one soft one. No boxes, shadows, heavy rules or capitals.',
-			'magazine'     => 'Magazine: the front page of a well made print magazine. A centred masthead opening with thin rules, a short line in small spaced capitals above a very large centred headline. Thin rules between columns and between sections, some of them double. Small spaced capitals above headings, a drop cap is welcome. A serif for headlines if the theme has one. No coloured blocks, rounded corners or shadows.',
-			'mosaic'       => 'Mosaic: tiles of clearly different sizes, like a bento box, with the same small gap everywhere, between sections too. Every tile is a picture or a flat colour with words, rounded 12px to 24px, the words in even padding. The headline has its own large tile. Use several tile colours. Make the sizes differ with a different flex-basis and flex-grow for each tile, never a row of equal boxes twice running.',
-			'showcase'     => 'Showcase: the pictures are the page and the words are few and confident. Pictures tall and edge to edge (let .pl-inner use the full width), short passages of words beside or above them. No cards, boxes, borders or rounded corners.',
-			'sidebar'      => 'Sidebar: a coloured rail down the left of the whole page, the same width and colour in every section so that it reads as one band. Paint it with a linear-gradient on each section. The words beside it are calm, with thin rules between items. '
-				. ( $one ? 'Make the rail clamp(0.75rem,6vw,11rem) wide and keep the words clear of it with padding-left.' : 'On a wide screen lay .pl-inner out as a grid with p.pl-detail in the rail and every other part beside it; on a phone the rail is a narrow band and there is one column.' ),
-			'poster'       => 'Poster: a gig poster, not a web page. Every section one flat block of strong colour, neighbours contrasting sharply. The headline fills the width, heavy, line height about 0.9, tight letters, capitals if it suits, and section headings nearly as large. Huge type next to small plain text, nothing medium. Items are big rows divided by thick rules. No rounded corners or shadows. The longest word must still fit 390px.',
-			self::SURPRISE => 'Surprise me: first work out from <site_data> what this business or site does. Then pick one visual idea from that trade that a visitor would recognise at once, taken from its materials, colours, shapes, tools or printed things, and carry it through every section. Suggest it with colour, shape, rules and small marks, with taste and never as a theme park. Not quiet and plain, not a magazine, not tiles, not edge to edge pictures, not a side rail and not a type poster.',
+			'clear'        => [
+				'Clear: generous even space, a narrow reading measure, one left edge or centre line down the whole page. The headline owns the first screen, about 4rem to 6rem on a computer.',
+				'Simple and quiet, never faint. The headline in regular weight. Mostly one background, at most one soft one. No boxes, shadows, heavy rules or capitals.',
+			],
+			'magazine'     => [
+				'Magazine: the front page of a well made print magazine. A centred masthead opening, a short line above a very large centred headline. Lines between columns and between sections, centred section headings, items in columns.',
+				'Thin rules, some of them double. Small spaced capitals above headings, a drop cap is welcome. A serif for headlines if the theme has one. No coloured blocks, rounded corners or shadows.',
+			],
+			'mosaic'       => [
+				'Mosaic: tiles of clearly different sizes, like a bento box, with the same small gap everywhere, between sections too. Every tile is a picture or a filled tile with words in even padding. The headline has its own large tile. Make the sizes differ with a different flex-basis and flex-grow for each tile, never a row of equal boxes twice running.',
+				'Tiles are flat colour, rounded 12px to 24px. Use several tile colours.',
+			],
+			'showcase'     => [
+				'Showcase: the pictures are the page and the words are few and confident. Pictures tall and edge to edge (let .pl-inner use the full width), short passages of words beside or above them. No cards.',
+				'No boxes, borders or rounded corners.',
+			],
+			'sidebar'      => [
+				'Sidebar: a rail down the left of the whole page, the same width and colour in every section so that it reads as one band. Paint it with a linear-gradient on each section. '
+					. ( $one ? 'Make the rail clamp(0.75rem,6vw,11rem) wide and keep the words clear of it with padding-left.' : 'On a wide screen lay .pl-inner out as a grid with p.pl-detail in the rail and every other part beside it; on a phone the rail is a narrow band and there is one column.' ),
+				'A coloured rail. The words beside it are calm, with thin rules between items.',
+			],
+			'poster'       => [
+				'Poster: a gig poster, not a web page. Every section one flat block, neighbours contrasting sharply. The headline fills the width, line height about 0.9, and section headings nearly as large. Huge type next to small plain text, nothing medium. Items are big rows. The longest word must still fit 390px.',
+				'Strong colour. Heavy, tight letters, capitals if it suits, rows divided by thick rules. No rounded corners or shadows.',
+			],
+			self::SURPRISE => [
+				'Surprise me: first work out from <site_data> what this business or site does. Then pick one visual idea from that trade that a visitor would recognise at once, taken from its materials, colours, shapes, tools or printed things, and carry it through every section. Suggest it with colour, shape, rules and small marks, with taste and never as a theme park. Not a magazine, not tiles, not edge to edge pictures, not a side rail and not a type poster.',
+				'Not quiet and plain.',
+			],
 		];
 	}
 
@@ -204,12 +226,23 @@ final class PageDesigner {
 	 * The ability's way in to run().
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $args    `page`, `style` and `keep_colours`.
+	 * @param array<string, mixed> $args    `page`, `style`, `feel`, `keep_colours` and `keep_fonts`.
 	 * @param int                  $user_id The person it runs as.
 	 * @return array<string, mixed>
 	 */
 	public static function call( array $args, int $user_id ): array {
-		$done = ( new self() )->run( (string) ( $args['page'] ?? '' ), $user_id, (string) ( $args['style'] ?? self::SURPRISE ), (bool) ( $args['keep_colours'] ?? true ) );
+		$feel = (string) ( $args['feel'] ?? DesignFeels::THEME );
+		// As in the window: a look of its own brings its colours and fonts, unless asked otherwise.
+		$own  = DesignFeels::THEME === $feel;
+		$done = ( new self() )->run(
+			(string) ( $args['page'] ?? '' ),
+			$user_id,
+			(string) ( $args['style'] ?? self::SURPRISE ),
+			(bool) ( $args['keep_colours'] ?? $own ),
+			(bool) ( $args['keep_fonts'] ?? ( $own || ! ( DesignFonts::available( $user_id ) && DesignFonts::ready() ) ) ),
+			true,
+			$feel
+		);
 
 		return \is_wp_error( $done )
 			? [ 'error' => $done->get_error_message() ]
@@ -229,9 +262,10 @@ final class PageDesigner {
 	 * @param bool   $keep_colour Whether the theme's colours stay.
 	 * @param bool   $keep_fonts  Whether the theme's fonts stay.
 	 * @param bool   $keep_header Whether the theme's header and footer stay.
+	 * @param string $feel        The look, one of DesignFeels::ids().
 	 * @return array{credits: int, notice?: string}|\WP_Error
 	 */
-	public function run( string $id, int $user_id, string $style, bool $keep_colour, bool $keep_fonts = true, bool $keep_header = true ): array|\WP_Error {
+	public function run( string $id, int $user_id, string $style, bool $keep_colour, bool $keep_fonts = true, bool $keep_header = true, string $feel = DesignFeels::THEME ): array|\WP_Error {
 		$list = PageList::get( $id );
 		// Asked before any credit is used: a page somebody has worked on keeps its design.
 		if ( null !== $list && $list['made'] ) {
@@ -241,7 +275,7 @@ final class PageDesigner {
 			}
 		}
 
-		$designed = $this->design( $id, $user_id, $style, $keep_colour, $keep_fonts, $keep_header );
+		$designed = $this->design( $id, $user_id, $style, $keep_colour, $keep_fonts, $keep_header, $feel );
 		if ( \is_wp_error( $designed ) ) {
 			return $designed;
 		}
@@ -264,14 +298,15 @@ final class PageDesigner {
 	 * @param bool   $keep_colour Whether the theme's colours stay.
 	 * @param bool   $keep_fonts  Whether the theme's fonts stay.
 	 * @param bool   $keep_header Whether the theme's header and footer stay.
+	 * @param string $feel        The look, one of DesignFeels::ids().
 	 * @return array{credits: int, made: bool, notice?: string}|\WP_Error
 	 */
-	private function design( string $id, int $user_id, string $style, bool $keep_colour, bool $keep_fonts, bool $keep_header ): array|\WP_Error {
+	private function design( string $id, int $user_id, string $style, bool $keep_colour, bool $keep_fonts, bool $keep_header, string $feel ): array|\WP_Error {
 		$list = PageList::get( $id );
 		if ( null === $list || (int) $list['user'] !== $user_id ) {
 			return PageMaker::gone();
 		}
-		if ( ! self::offered( $user_id ) || null !== PageCreation::refusal( $user_id ) || ! isset( self::directions()[ $style ] ) ) {
+		if ( ! self::offered( $user_id ) || null !== PageCreation::refusal( $user_id ) || ! isset( self::directions()[ $style ] ) || ! in_array( $feel, DesignFeels::ids(), true ) ) {
 			return new \WP_Error( 'plume_page_refused', \__( 'This page cannot be designed for you here.', 'plume' ), [ 'status' => 403 ] );
 		}
 		// Both are asked before any credit is used.
@@ -294,7 +329,7 @@ final class PageDesigner {
 			set_time_limit( self::LOCK ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- One long request the person asked for.
 		}
 		try {
-			return $this->design_locked( $id, $list, $style, $keep_colour, $keep_fonts, $keep_header );
+			return $this->design_locked( $id, $list, $style, $keep_colour, $keep_fonts, $keep_header, $feel );
 		} finally {
 			\WP_Upgrader::release_lock( $lock );
 		}
@@ -309,25 +344,35 @@ final class PageDesigner {
 	 * @param bool                 $keep_colour Whether the theme's colours stay.
 	 * @param bool                 $keep_fonts  Whether the theme's fonts stay.
 	 * @param bool                 $keep_header Whether the theme's header and footer stay.
+	 * @param string               $feel        The look, one of DesignFeels::ids().
 	 * @return array{credits: int, made: bool, notice?: string}|\WP_Error
 	 */
-	private function design_locked( string $id, array $kept, string $style, bool $keep_colour, bool $keep_fonts, bool $keep_header ): array|\WP_Error {
+	private function design_locked( string $id, array $kept, string $style, bool $keep_colour, bool $keep_fonts, bool $keep_header, string $feel ): array|\WP_Error {
 		[ $sections ] = PageMaker::still_usable( (array) $kept['sections'] );
 		$light        = DesignSettings::light( $kept );
+		// A look of its own has its fonts, so the AI is not asked to choose any.
+		$fixed = $keep_fonts ? [] : DesignFeels::fonts( $feel );
 
 		$sent = PageRequest::send(
-			self::instructions( $keep_colour, $light, $keep_fonts ),
-			self::message( (string) $kept['title'], $sections, $style ),
-			static function ( array $answer ) use ( $sections, $style, $keep_colour, $light, $keep_fonts ) {
+			self::instructions( $keep_colour, $light, $keep_fonts, [] !== $fixed ),
+			self::message( (string) $kept['title'], $sections, $style, $feel ),
+			static function ( array $answer ) use ( $sections, $style, $feel, $keep_colour, $light, $keep_fonts, $fixed ) {
 				$made = self::checked( $answer, $sections, $keep_colour, $light, $keep_fonts );
+				if ( null === $made ) {
+					return new \WP_Error( 'plume_page_no_design', 'None of that styling could be used. Write it as the instructions describe.' );
+				}
+				if ( $fixed ) {
+					$made['fonts'] = $fixed;
+				}
 
-				return null === $made
-					? new \WP_Error( 'plume_page_no_design', 'None of that styling could be used. Write it as the instructions describe.' )
-					: [ 'style' => $style ] + $made;
+				return [
+					'style' => $style,
+					'feel'  => $feel,
+				] + $made;
 			},
 			self::MAX_TOKENS,
 			[],
-			self::tool( $keep_colour, $keep_fonts ),
+			self::tool( $keep_colour, $keep_fonts || [] !== $fixed ),
 			// The usual model whatever chat is set to, so that a design costs what the window says.
 			true
 		);
@@ -439,9 +484,10 @@ final class PageDesigner {
 	 * @param bool $keep_colour Whether the theme's colours stay.
 	 * @param bool $light       Whether no dark background is wanted.
 	 * @param bool $keep_fonts  Whether the theme's fonts stay.
+	 * @param bool $set_fonts   Whether new fonts are already chosen.
 	 * @return string
 	 */
-	private static function instructions( bool $keep_colour, bool $light, bool $keep_fonts ): string {
+	private static function instructions( bool $keep_colour, bool $light, bool $keep_fonts, bool $set_fonts ): string {
 		$fonts = [];
 		foreach ( (array) \wp_get_global_settings( [ 'typography', 'fontFamilies' ] ) as $origin ) {
 			foreach ( (array) $origin as $font ) {
@@ -451,9 +497,14 @@ final class PageDesigner {
 			}
 		}
 
-		$type = $keep_fonts
-			? 'Fonts: the theme\'s only. ' . ( $fonts ? 'font-family may be one of: ' . implode( ', ', array_unique( $fonts ) ) . '.' : 'Do not set font-family.' )
-			: 'Fonts: choose your own from Google Fonts to suit the subject and the style, one for headings and one for other words, and give both names in `fonts`. Headings and other words already use them. Where CSS has to name one, write var(--pl-heading-font) or var(--pl-body-font) and no other font.';
+		$named = ' Headings and other words already use them. Where CSS has to name one, write var(--pl-heading-font) or var(--pl-body-font) and no other font.';
+		if ( $keep_fonts ) {
+			$type = 'Fonts: the theme\'s only. ' . ( $fonts ? 'font-family may be one of: ' . implode( ', ', array_unique( $fonts ) ) . '.' : 'Do not set font-family.' );
+		} elseif ( $set_fonts ) {
+			$type = 'Fonts: the look\'s two are chosen already, one for headings and one for other words, with weights 400 and 700 only.' . $named;
+		} else {
+			$type = 'Fonts: choose your own from Google Fonts to suit the subject and the style, one for headings and one for other words, and give both names in `fonts`.' . $named;
+		}
 
 		$colours = $keep_colour
 			? 'The colours are the theme\'s and stay. Use them by name only.'
@@ -496,9 +547,10 @@ final class PageDesigner {
 	 * @param string            $title    Page title.
 	 * @param array<int, mixed> $sections Sections as kept.
 	 * @param string            $style    One of styles().
+	 * @param string            $feel     One of DesignFeels::ids().
 	 * @return string
 	 */
-	private static function message( string $title, array $sections, string $style ): string {
+	private static function message( string $title, array $sections, string $style, string $feel ): string {
 		$seen = array_map(
 			static function ( array $section ): array {
 				$items = (array) ( $section['items'] ?? [] );
@@ -531,7 +583,13 @@ final class PageDesigner {
 			JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
 		);
 
-		return "<site_data>\n{$data}\n</site_data>\n\nStyle. " . self::directions()[ $style ];
+		[ $layout, $own ] = self::directions()[ $style ];
+		$look             = DesignFeels::all()[ $feel ]['text'];
+		$asked            = '' === $look
+			? "Style. {$layout} {$own}"
+			: "Layout. {$layout}\n\nLook. {$look}\n\nThe layout says where things go and the look how they are drawn. Where the two differ, follow the look.";
+
+		return "<site_data>\n{$data}\n</site_data>\n\n{$asked}";
 	}
 
 	/**

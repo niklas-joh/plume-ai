@@ -13,6 +13,7 @@ use Plume\Core\Access;
 use Plume\PageEdit\PageChangeTools;
 use Plume\PageEdit\PageEditing;
 use Plume\PageKit\SectionList;
+use Plume\PageMake\DesignFeels;
 use Plume\PageMake\PageDesigner;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
@@ -298,7 +299,7 @@ final class ToolAbilities {
 		$design = [
 			'name'            => PageDesigner::ABILITY,
 			'label'           => \__( 'Design a new page', 'plume' ),
-			'description'     => 'Have Plume\'s AI design a page Plume has written, in a style or as it likes. It uses the site\'s credits.',
+			'description'     => 'Have Plume\'s AI design a page Plume has written, in a style (its layout) and a look, or as it likes. A look other than theme brings its own colours and fonts, unless they are kept. It uses the site\'s credits.',
 			'parameters'      => [
 				'properties' => [
 					'page'         => [
@@ -309,7 +310,13 @@ final class ToolAbilities {
 						'type' => 'string',
 						'enum' => PageDesigner::styles(),
 					],
+					'feel'         => [
+						'type'        => 'string',
+						'enum'        => DesignFeels::ids(),
+						'description' => 'The look.',
+					],
 					'keep_colours' => [ 'type' => 'boolean' ],
+					'keep_fonts'   => [ 'type' => 'boolean' ],
 				],
 				'required'   => [ 'page' ],
 			],

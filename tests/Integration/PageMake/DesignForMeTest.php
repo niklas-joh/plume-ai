@@ -227,6 +227,87 @@ class DesignForMeTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'We are open every weekday.', $sent );
 	}
 
+	/**
+	 * What the AI was sent for the last design, and the properties it was asked to answer with.
+	 *
+	 * @return array{0: string, 1: string[]}
+	 */
+	private function sent(): array {
+		$tool = $this->calls[0]['tools'][0];
+
+		return [ (string) wp_json_encode( $this->calls[0]['messages'] ), array_keys( ( $tool['input_schema'] ?? $tool['parameters'] )['properties'] ) ];
+	}
+
+	public function test_a_layout_and_a_look_are_asked_for_together_and_kept(): void {
+		$id            = $this->planned();
+		$this->replies = [ self::good() ];
+
+		$this->rest_do(
+			'POST',
+			"/plume/v1/pages/{$id}/design",
+			[
+				'style'        => 'mosaic',
+				'feel'         => 'playful',
+				'keep_colours' => false,
+			]
+		);
+
+		[ $message, $asked ] = $this->sent();
+		$this->assertStringContainsString( 'Layout. Mosaic:', $message );
+		$this->assertStringContainsString( 'Look. Playful:', $message );
+		// The look draws the tiles, so the layout's own way of drawing them is not sent.
+		$this->assertStringNotContainsString( 'rounded 12px to 24px', $message );
+		$this->assertContains( 'palette', $asked );
+		$this->assertSame( 'playful', PageList::get( $id )['design']['feel'] );
+		$this->assertSame( 'mosaic', PageList::get( $id )['design']['style'] );
+	}
+
+	public function test_the_themes_look_asks_for_the_layout_drawn_its_own_way(): void {
+		$id            = $this->planned();
+		$this->replies = [ self::good() ];
+
+		$this->rest_do( 'POST', "/plume/v1/pages/{$id}/design", [ 'style' => 'mosaic' ] );
+
+		[ $message ] = $this->sent();
+		$this->assertStringContainsString( 'Style. Mosaic:', $message );
+		$this->assertStringContainsString( 'rounded 12px to 24px', $message );
+		$this->assertStringNotContainsString( 'Look.', $message );
+		$this->assertSame( 'theme', PageList::get( $id )['design']['feel'] );
+	}
+
+	public function test_a_look_that_does_not_exist_is_refused_before_any_credit(): void {
+		$id = $this->planned();
+
+		$response = $this->rest_do(
+			'POST',
+			"/plume/v1/pages/{$id}/design",
+			[
+				'style' => 'mosaic',
+				'feel'  => 'neon',
+			]
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_a_look_asked_for_as_an_ability_brings_its_own_colours(): void {
+		$id            = $this->planned();
+		$this->replies = [ self::good() ];
+
+		PageDesigner::call(
+			[
+				'page' => $id,
+				'feel' => 'solid',
+			],
+			self::$editor_user_id
+		);
+
+		[ $message, $asked ] = $this->sent();
+		$this->assertStringContainsString( 'Look. Solid:', $message );
+		$this->assertContains( 'palette', $asked );
+	}
+
 	public function test_a_designs_values_show_in_the_editors_own_boxes_without_losing_a_colour(): void {
 		$id            = $this->planned();
 		$this->replies = [

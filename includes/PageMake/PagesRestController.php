@@ -73,6 +73,11 @@ final class PagesRestController {
 						'type'     => 'string',
 						'enum'     => PageDesigner::styles(),
 					],
+					'feel'         => [
+						'type'    => 'string',
+						'enum'    => DesignFeels::ids(),
+						'default' => DesignFeels::THEME,
+					],
 					'keep_colours' => [
 						'type'    => 'boolean',
 						'default' => true,
@@ -229,6 +234,7 @@ final class PagesRestController {
 			$answer['design_for_me'] = [
 				'uses_credits' => CreditStatus::is_metered(),
 				'examples'     => PageDesigner::examples(),
+				'feels'        => DesignFeels::choices(),
 				// What the person may leave to the design, besides the colours.
 				'fonts'        => DesignFonts::available( \get_current_user_id() ),
 				'header'       => ThemePages::can_drop_header( \get_current_user_id() ) && '' !== PageDesigner::first_title( (array) $lookup['sections'] ),
@@ -247,7 +253,7 @@ final class PagesRestController {
 	 */
 	public function design( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$id       = (string) $request['id'];
-		$designed = ( new PageDesigner() )->run( $id, \get_current_user_id(), (string) $request['style'], (bool) $request['keep_colours'], (bool) $request['keep_fonts'], (bool) $request['keep_header'] );
+		$designed = ( new PageDesigner() )->run( $id, \get_current_user_id(), (string) $request['style'], (bool) $request['keep_colours'], (bool) $request['keep_fonts'], (bool) $request['keep_header'], (string) $request['feel'] );
 		if ( \is_wp_error( $designed ) ) {
 			return $designed;
 		}

@@ -354,7 +354,7 @@ final class PageDesigner {
 		$fixed = $keep_fonts ? [] : DesignFeels::fonts( $feel );
 
 		$sent = PageRequest::send(
-			self::instructions( $keep_colour, $light, $keep_fonts, [] !== $fixed ),
+			self::instructions( $keep_colour, $light, $keep_fonts, $fixed ? (int) DesignFeels::all()[ $feel ]['sample']['weight'] : 0 ),
 			self::message( (string) $kept['title'], $sections, $style, $feel ),
 			static function ( array $answer ) use ( $sections, $style, $feel, $keep_colour, $light, $keep_fonts, $fixed ) {
 				$made = self::checked( $answer, $sections, $keep_colour, $light, $keep_fonts );
@@ -484,10 +484,10 @@ final class PageDesigner {
 	 * @param bool $keep_colour Whether the theme's colours stay.
 	 * @param bool $light       Whether no dark background is wanted.
 	 * @param bool $keep_fonts  Whether the theme's fonts stay.
-	 * @param bool $set_fonts   Whether new fonts are already chosen.
+	 * @param int  $set_weight  The headings' weight where new fonts are already chosen, or 0.
 	 * @return string
 	 */
-	private static function instructions( bool $keep_colour, bool $light, bool $keep_fonts, bool $set_fonts ): string {
+	private static function instructions( bool $keep_colour, bool $light, bool $keep_fonts, int $set_weight ): string {
 		$fonts = [];
 		foreach ( (array) \wp_get_global_settings( [ 'typography', 'fontFamilies' ] ) as $origin ) {
 			foreach ( (array) $origin as $font ) {
@@ -500,8 +500,8 @@ final class PageDesigner {
 		$named = ' Headings and other words already use them. Where CSS has to name one, write var(--pl-heading-font) or var(--pl-body-font) and no other font.';
 		if ( $keep_fonts ) {
 			$type = 'Fonts: the theme\'s only. ' . ( $fonts ? 'font-family may be one of: ' . implode( ', ', array_unique( $fonts ) ) . '.' : 'Do not set font-family.' );
-		} elseif ( $set_fonts ) {
-			$type = 'Fonts: the look\'s two are chosen already, one for headings and one for other words, with weights 400 and 700 only.' . $named;
+		} elseif ( $set_weight ) {
+			$type = "Fonts: the look's two are chosen already, one for headings, used in weight {$set_weight} only, and one for other words, in weights 400 and 700 only." . $named;
 		} else {
 			$type = 'Fonts: choose your own from Google Fonts to suit the subject and the style, one for headings and one for other words, and give both names in `fonts`.' . $named;
 		}
@@ -587,7 +587,7 @@ final class PageDesigner {
 		$look             = DesignFeels::all()[ $feel ]['text'];
 		$asked            = '' === $look
 			? "Style. {$layout} {$own}"
-			: "Layout. {$layout}\n\nLook. {$look}\n\nThe layout says where things go and the look how they are drawn. Where the two differ, follow the look.";
+			: "Layout. {$layout}\n\nLook. {$look}\n\nThe layout says where things go and the look how they are drawn. Where the two differ, follow the look. The look does not make the answer longer: choose the few things that carry it and set each once in `every`.";
 
 		return "<site_data>\n{$data}\n</site_data>\n\n{$asked}";
 	}

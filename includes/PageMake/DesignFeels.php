@@ -232,7 +232,7 @@ final class DesignFeels {
 		if ( ! $own_fonts ) {
 			foreach ( array_combine( [ 'heading', 'body' ], $sample['files'] ) as $role => $file ) {
 				$url  = PLUME_URL . self::FONTS . $file . '.woff2';
-				$css .= "@font-face{font-family:plume-sample-{$role};src:url({$url}) format('woff2');font-display:swap}";
+				$css .= "@font-face{font-family:plume-sample-{$role};src:url('{$url}') format('woff2');font-display:swap}";
 			}
 			$css .= "{$content}{font-family:plume-sample-body,system-ui,sans-serif}{$content} :is(h1,h2,h3){font-family:plume-sample-heading,system-ui,sans-serif!important;font-weight:{$sample['weight']}}";
 		}

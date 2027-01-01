@@ -38,7 +38,11 @@ describe( 'DesignButton', () => {
 	const render = () =>
 		act( () => {
 			root.render(
-				<DesignButton name="Mosaic" swatch="#123456" onClick={ () => {} } />
+				<DesignButton
+					name="Mosaic"
+					swatch="#123456"
+					onClick={ () => {} }
+				/>
 			);
 		} );
 
@@ -103,10 +107,10 @@ describe( 'DesignerModal', () => {
 			method: 'POST',
 			data: { design: 'mosaic' },
 		} );
-		expect( onUsed ).toHaveBeenCalledWith(
-			'mosaic',
-			{ name: 'Mosaic', swatch: '#111' }
-		);
+		expect( onUsed ).toHaveBeenCalledWith( 'mosaic', {
+			name: 'Mosaic',
+			swatch: '#111',
+		} );
 		expect( onClose ).toHaveBeenCalled();
 	} );
 
@@ -145,6 +149,10 @@ describe( 'DesignerModal', () => {
 	it( 'offers the looks with the AI’s design, and a look brings its own colours and fonts', async () => {
 		const onDesign = jest.fn();
 		apiFetch.mockResolvedValueOnce( CHOICE );
+		// jsdom measures everything as nothing, and a frame waits to be measured.
+		const width = jest
+			.spyOn( window.HTMLElement.prototype, 'clientWidth', 'get' )
+			.mockReturnValue( 600 );
 		await render( {
 			designForMe: {
 				examples: { magazine: '/design-magazine.webp' },
@@ -157,9 +165,17 @@ describe( 'DesignerModal', () => {
 
 		await press( 'Designed for you: example' );
 		expect( radio( 'theme' ).checked ).toBe( true );
-		expect( radio( 'playful' ).parentElement.textContent ).toBe( 'Playful' );
+		expect( radio( 'playful' ).parentElement.textContent ).toBe(
+			'Playful'
+		);
 
 		await act( async () => radio( 'playful' ).click() );
+		// The example is the sample page, drawn in the look's colours and fonts.
+		expect(
+			container
+				.querySelector( '.plume-designer__preview iframe:last-of-type' )
+				.getAttribute( 'src' )
+		).toBe( '/?plume_sample=magazine&plume_feel=playful&plume_wide=1' );
 		// There is nothing ready-made in that look, so it cannot be used as it is.
 		expect( button( 'Use this design' ) ).toBeUndefined();
 		await press( 'Design it for me' );
@@ -180,6 +196,7 @@ describe( 'DesignerModal', () => {
 			{ colours: true, fonts: true, header: true },
 			'theme'
 		);
+		width.mockRestore();
 	} );
 
 	it( 'keeps the theme’s fonts for a look where none can be added', async () => {
@@ -276,7 +293,9 @@ describe( 'DesignerModal', () => {
 		await act( async () =>
 			container
 				.querySelectorAll( 'iframe' )
-				.forEach( ( frame ) => frame.dispatchEvent( new Event( 'load' ) ) )
+				.forEach( ( frame ) =>
+					frame.dispatchEvent( new Event( 'load' ) )
+				)
 		);
 
 		expect( container.querySelector( 'iframe' ) ).toBeNull();
@@ -408,7 +427,11 @@ describe( 'DesignerModal', () => {
 		await adjust( 'Roomy' );
 
 		expect(
-			[ ...container.querySelectorAll( '.plume-designer__preview iframe' ) ]
+			[
+				...container.querySelectorAll(
+					'.plume-designer__preview iframe'
+				),
+			]
 				.at( -1 )
 				.getAttribute( 'src' )
 		).toBe(
@@ -458,10 +481,10 @@ describe( 'DesignerModal', () => {
 			},
 		} );
 		expect( sent().data ).toEqual( { design: made.id } );
-		expect( onUsed ).toHaveBeenCalledWith(
-			made.id,
-			{ name: 'My Mosaic', swatch: '#111' }
-		);
+		expect( onUsed ).toHaveBeenCalledWith( made.id, {
+			name: 'My Mosaic',
+			swatch: '#111',
+		} );
 	} );
 
 	it( 'does not use a design that could not be saved', async () => {

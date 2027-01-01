@@ -164,26 +164,25 @@ export const EXPECTED_CHECKS = [
 	},
 ];
 
-// Paths that make a change T2 regardless of its label. An entry marked `owner`
-// is always merged by the owner; the others can be cleared with CLEARED_LABEL.
-// The checks among them are cleared only when no check is removed or weakened,
-// which the gate cannot tell: the agent and its reviews have to.
 // Some files change too often to hold whole. Their entries hold a change only
 // when an added or removed line matches. This catches an edit to the named
 // lines, not one next to them, so the security review still matters.
 const ACCESS_LINES =
-	/authenticate\w*Request\b|\bisDevSite\b|devOnly|DEV_ENDPOINTS_ENABLED|[Bb]locked|_LIMITER\b|\ballowed\(|\brefuseRequest\b|\badmit\w*\(|\bsettleCharge\(|\bcharged?\w*Credits\b|getCreditLimit|CREDIT_LIMITS|BACKGROUND_[A-Z_]*(CREDITS|LIMIT|PER_MONTH)|\bcounterFor\b|auth\.(tier|site_token)\s*[!=]==|instanceof Response/;
+	/authenticate\w*Request\b|\bisDevSite\b|devOnly|DEV_ENDPOINTS_ENABLED|[Bb]locked|_LIMITER\b|\ballowed\(|\brefuseRequest\b|\badmit\w*\(|\bsettleCharge\(|\bcharged?\w*Credits\b|getCreditLimit|CREDIT_LIMITS|BACKGROUND_[A-Z_]*(CREDITS|LIMIT|PER_MONTH)|\bcounterFor\b|auth\.(tier|site_token)\s*[!=]==|instanceof Response|\bauthenticated\b|refusal\(\s*(401|403|429)|\b429\b|\b(answer|gate|held)\.(ok|reached)\b|\.(reserve|charge|release|jobSettle)\(|\bverifyHmac\b|\bputSiteRecord\b|\btier\s*[!=]==|[A-Z]_LIMIT\b/;
 // A provider's address, a model name, a provider being built or the list of them.
 const PROVIDER_LINES =
-	/https?:\/\/[a-z0-9.-]*(api|openai|anthropic|googleapis)|['"`](claude|gpt|gemini)-[a-z0-9]|\bnew \w+Provider\(|\b(NATIVE_PROVIDERS|MANAGED_PROVIDER)\s*(=[^=]|:)/;
+	/https?:\/\/[a-z0-9.-]*(api|openai|anthropic|googleapis)|['"`](claude|gpt|gemini)-[a-z0-9]|\bnew \w+Provider\(|\b(NATIVE_PROVIDERS|MANAGED_PROVIDER)\s*(=[^=]|:)|@cf\/|(PICTURE|CUTOUT|BACKGROUND)_MODEL\s*=|\bAI\.run\(|\bCLAUDE_(HAIKU|SONNET|OPUS)\w*\s*=|\[\s*CLAUDE_|plume_default_provider|PROXY_CAPABLE|return '(claude|openai|gemini|ollama)'|set_default_provider|update_option\(\s*self::OPTION/;
 
 // How a licence or plan is fetched and trusted: the request, the keys, the
 // signature, and the answer that unlocks Pro.
 const LICENCE_LINES =
-	/wp_(safe_)?remote_|https?:\/\/[^'"\s]*(freemius|plume|workers\.dev)|fs_dynamic_init|public_key|secret_key|can_use_premium_code|\bis_(paying|premium|trial|registered)\b|get_(license|site|install)\w*\(|hash_(hmac|equals)|sodium_|openssl_|\bverify\w*\(|set_transient|update_option/;
+	/wp_(safe_)?remote_|https?:\/\/[^'"\s]*(freemius|plume|workers\.dev)|fs_dynamic_init|public_key|secret_key|can_use_premium_code|\bis_(paying|premium|trial|registered)\b|get_(license|site|install)\w*\(|hash_(hmac|equals)|sodium_|openssl_|\bverify\w*\(|set_transient|update_option|public_key|product_id|secret_key|set_site_tier|\['tier'\]|link_licence|license_id|has_any_active_valid_license|is_premium_only|has_paid_plans|get_proxy_url|sync_tier/i;
 // How a user's own API key is stored and read.
 const KEY_LINES =
 	/api_key|crypt|sodium_|openssl_|AUTH_KEY|wp_salt|(get|update|delete)_option/i;
+
+// A changed line that is only a comment. Code after a closed comment counts.
+const COMMENT_LINE = /^[+-]\s*(\/\/.*|(\/\*|\* )((?!\*\/).)*(\*\/\s*)?)$/;
 
 /**
  * Whether an entry of SENSITIVE holds a changed file. Fails closed: with no
@@ -211,11 +210,15 @@ function applies( entry, row ) {
 		.some(
 			( l ) =>
 				/^[+-]/.test( l ) &&
-				! /^[+-]\s*(\/\/|\/\*|\* )/.test( l ) &&
+				! COMMENT_LINE.test( l ) &&
 				entry.lines.test( l )
 		);
 }
 
+// Paths that make a change T2 regardless of its label. An entry marked `owner`
+// is always merged by the owner; the others can be cleared with CLEARED_LABEL.
+// The checks among them are cleared only when no check is removed or weakened,
+// which the gate cannot tell: the agent and its reviews have to.
 export const SENSITIVE = [
 	{
 		// The rest of the Worker and the proxy client are judged by impact, not
@@ -254,7 +257,7 @@ export const SENSITIVE = [
 		owner: true,
 	},
 	{
-		re: /^plume-proxy\/src\/(providers|index|pictures|cutout|streaming|batch|toolListKeeper)\.ts$|^includes\/Providers\/ProviderFactory\.php$/,
+		re: /^plume-proxy\/src\/(providers|index|pictures|cutout|streaming|batch|toolListKeeper)\.ts$|^includes\/Providers\/ProviderFactory\.php$|^includes\/Core\/Connection\.php$/,
 		lines: PROVIDER_LINES,
 		why: 'which AI provider or model is used',
 		owner: true,
@@ -272,7 +275,7 @@ export const SENSITIVE = [
 	},
 	{
 		// A change to wording or to a screen in these files is not held.
-		re: /^plume-pro\/includes\/Licensing\/(Freemius|ManagedLink|UpdateGuard)\.php$|^includes\/Tiers\/(TierSync|WorkerConfig)\.php$/,
+		re: /^plume-pro\/includes\/Licensing\/(Freemius|ManagedLink|UpdateGuard)\.php$|^includes\/Tiers\/(TierSync|WorkerConfig|TierConfig)\.php$/,
 		lines: LICENCE_LINES,
 		why: 'how a licence or plan is fetched',
 		owner: true,

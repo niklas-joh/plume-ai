@@ -168,7 +168,8 @@ final class DesignFonts {
 			return null;
 		}
 
-		$faces = self::installed_faces( $id );
+		$before = self::face_ids( $id );
+		$faces  = self::installed_faces( $id );
 		if ( [] === $faces ) {
 			$faces = self::add_faces( $id, $slug, (array) ( $listed['fontFace'] ?? [] ) );
 		}
@@ -180,12 +181,14 @@ final class DesignFonts {
 				'fontFace'   => $faces,
 			]
 		);
-		if ( ! $done && ! $found ) {
-			// Deleting a face takes its file with it.
-			foreach ( self::face_ids( $id ) as $face ) {
+		if ( ! $done ) {
+			// Only what this request made. Deleting a face takes its file with it.
+			foreach ( array_diff( self::face_ids( $id ), $before ) as $face ) {
 				\wp_delete_post( $face, true );
 			}
-			\wp_delete_post( $id, true );
+			if ( ! $found ) {
+				\wp_delete_post( $id, true );
+			}
 		}
 
 		return $done ? $slug : null;

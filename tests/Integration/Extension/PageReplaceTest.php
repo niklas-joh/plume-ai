@@ -11,6 +11,7 @@ namespace Plume\Tests\Integration\Extension;
 
 use Plume\Extension\Pages;
 use Plume\PageEdit\BeforeCopies;
+use Plume\PageMake\ThemePages;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageSource;
 use Plume\Tests\Integration\IntegrationTestCase;
@@ -105,6 +106,17 @@ class PageReplaceTest extends IntegrationTestCase {
 		$this->assertArrayNotHasKey( 'code', $done, $done['message'] ?? '' );
 
 		return [ $page, $may, $done ];
+	}
+
+	public function test_a_page_without_header_and_footer_can_be_replaced_and_stays_so(): void {
+		switch_theme( 'twentytwentyfive' );
+		$id = $this->published();
+		update_post_meta( $id, '_wp_page_template', ThemePages::BARE_TEMPLATE );
+
+		$this->replaced( $id );
+
+		$this->assertSame( ThemePages::BARE_TEMPLATE, get_post_meta( $id, '_wp_page_template', true ) );
+		$this->assertStringContainsString( '<h1', get_post( $id )->post_content );
 	}
 
 	/**

@@ -835,7 +835,7 @@ final class Pages {
 			$drawn = null === $saved ? null : [
 				'title'   => $saved->post_title,
 				'content' => $saved->post_content,
-				'theme'   => ThemePages::for_page(),
+				'theme'   => ThemePages::for_page( ThemePages::is_bare( $saved->ID ) ),
 			];
 			if ( null !== $saved && isset( $page['sections'] ) ) {
 				$drawn = self::drawn( [ 'title' => $saved->post_title ] + $page );

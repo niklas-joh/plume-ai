@@ -596,7 +596,7 @@ final class Pages {
 		}
 
 		[ $sections, $left_out ] = PageMaker::still_usable( self::linked( $sections, $links ) );
-		$theme                   = ThemePages::for_page();
+		$theme                   = ThemePages::for_page( ThemePages::is_bare( $post_id ) );
 		$look                    = PageLooks::choose( $design );
 		$settings                = PageLooks::settings( $look );
 		$content                 = PageBuilder::draw( $sections, $settings, $theme['shows_title'] );
@@ -1040,7 +1040,7 @@ final class Pages {
 		$settings = \is_array( $design ) ? DesignSettings::clean( $design ) : PageLooks::settings( $look );
 
 		[ $sections, $left_out ] = PageMaker::still_usable( self::linked( (array) ( $page['sections'] ?? [] ), (array) ( $page['links'] ?? [] ) ) );
-		$theme                   = ThemePages::for_page();
+		$theme                   = ThemePages::for_page( isset( $page['post_id'] ) && ThemePages::is_bare( (int) $page['post_id'] ) );
 		$content                 = PageBuilder::draw( $sections, $settings, $theme['shows_title'] );
 
 		return \is_wp_error( $content ) ? null : [

@@ -58,6 +58,11 @@ add_filter(
 			return $pre;
 		}
 
+		// A design with new fonts reads WordPress's font list and fetches the files. Neither costs anything.
+		if ( 'GET' === ( $args['method'] ?? 'GET' ) && preg_match( '#^https://(?:s\.w\.org/images/fonts/|fonts\.gstatic\.com/)#', (string) $url ) ) {
+			return $pre;
+		}
+
 		if ( ! str_starts_with( $url, PLUME_PROXY_URL ) ) {
 			if ( defined( 'PLUME_TRY_GUARD' ) && 'api.anthropic.com' === wp_parse_url( $url, PHP_URL_HOST ) ) {
 				return plume_try_real_request( $pre, (array) $args, (string) $url );

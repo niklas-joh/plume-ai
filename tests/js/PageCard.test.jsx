@@ -454,9 +454,54 @@ describe( 'PageCard', () => {
 		expect( pageCalls().at( -1 ) ).toEqual( {
 			path: '/plume/v1/pages/abc/design',
 			method: 'POST',
-			data: { style: 'surprise', keep_colours: true },
+			data: {
+				style: 'surprise',
+				keep_colours: true,
+				keep_fonts: true,
+				keep_header: true,
+			},
 		} );
 		expect( frameHtml() ).toBe( '<p>Own</p>' );
+	} );
+
+	it( 'leaves to the design what is unticked under Customise', async () => {
+		answers(
+			gives( {
+				...READY,
+				design_for_me: {
+					uses_credits: true,
+					fonts: true,
+					header: true,
+				},
+			} ),
+			gives( {
+				...OWN,
+				notice: 'Not every new font could be added.',
+			} )
+		);
+		await render();
+		const box = ( label ) =>
+			container.querySelector( `input[aria-label="${ label }"]` );
+
+		await act( async () => designButton().click() );
+		await act( async () =>
+			[ ...container.querySelectorAll( 'label' ) ]
+				.find( ( found ) => 'Surprise me' === found.textContent )
+				.click()
+		);
+		await press( 'Customise' );
+		await act( async () => box( 'Fonts' ).click() );
+		await act( async () => box( 'Header and footer' ).click() );
+		await press( 'Design it for me' );
+
+		expect( pageCalls().at( -1 ).data ).toMatchObject( {
+			keep_colours: true,
+			keep_fonts: false,
+			keep_header: false,
+		} );
+		expect( container.textContent ).toContain(
+			'Not every new font could be added.'
+		);
 	} );
 
 	it( 'keeps a page’s own design out of the message box', async () => {

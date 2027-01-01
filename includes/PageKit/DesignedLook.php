@@ -305,12 +305,15 @@ final class DesignedLook extends SectionKit {
 		}
 		$name   = self::PALETTE[ $tone ];
 		$button = 'accent' === $tone ? [ 'ink', 'bg' ] : [ 'brand', 'brand-ink' ];
+		// New fonts are the section's own, never the whole site's.
+		$font    = fn( string $role ): string => isset( $this->made['fonts'][ $role ] ) ? "font-family:var(--wp--preset--font-family--{$this->made['fonts'][ $role ]});" : '';
+		$heading = $font( 'heading' );
 
 		// Themes without theme.json put a wrapper inside every group, which would undo the layouts.
 		return $colours . "--pl-bg:var(--pl-{$name});--pl-ink:var(--pl-{$name}-ink);"
-			. 'margin-block:0;padding:' . $this->space( self::SPACE[0] ) . ' ' . self::SIDE . ';background-color:var(--pl-bg);color:var(--pl-ink);'
+			. 'margin-block:0;padding:' . $this->space( self::SPACE[0] ) . ' ' . self::SIDE . ';background-color:var(--pl-bg);color:var(--pl-ink);' . $font( 'body' )
 			. '& *{box-sizing:border-box;}& .wp-block-group__inner-container{display:contents;}'
-			. '& h1{margin:0;color:inherit;overflow-wrap:anywhere;}& h2{margin:0;color:inherit;overflow-wrap:anywhere;}& h3{margin:0;color:inherit;overflow-wrap:anywhere;}'
+			. "& h1{margin:0;color:inherit;overflow-wrap:anywhere;{$heading}}& h2{margin:0;color:inherit;overflow-wrap:anywhere;{$heading}}& h3{margin:0;color:inherit;overflow-wrap:anywhere;{$heading}}"
 			. '& p{margin:0;}& ul{margin:0;}& figure{margin:0;}& blockquote{margin:0;}& a{color:inherit;}'
 			. '& .wp-block-group>*{margin-block:0;}'
 			. '& .pl-inner{max-width:1140px;margin-inline:auto;display:flex;flex-direction:column;flex-wrap:wrap;gap:2rem;}'

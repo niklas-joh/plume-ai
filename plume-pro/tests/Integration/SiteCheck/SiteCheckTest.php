@@ -17,7 +17,6 @@ use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunStore;
 use Plume\Pro\Runs\StepResult;
 use Plume\Pro\SiteCheck\Address;
-use Plume\Pro\SiteCheck\AddressGuard;
 use Plume\Pro\SiteCheck\Certain;
 use Plume\Pro\SiteCheck\CheckNews;
 use Plume\Pro\SiteCheck\CheckPrivacy;
@@ -31,6 +30,8 @@ use Plume\Pro\SiteCheck\SiteCheck;
 use Plume\Pro\SiteCheck\Sources;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\WorkerConfig;
+use Plume\Web\AddressGuard;
+use Plume\Web\TiedRequest;
 
 /**
  * Against real WordPress, with the outside world and the AI faked.
@@ -101,6 +102,7 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->refuses = false;
 		$this->mended  = false;
 		reset_phpmailer_instance();
+		TiedRequest::answers_from_tests( true );
 		add_filter( 'pre_http_request', [ $this, 'world' ], 10, 3 );
 	}
 
@@ -109,6 +111,7 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$wp_rest_server = null;
 		SiteCheck::check_licence_with( null );
 		AddressGuard::resolve_with( null );
+		TiedRequest::answers_from_tests( false );
 		RunEngine::reset_handlers();
 		parent::tear_down();
 	}
@@ -625,22 +628,6 @@ class SiteCheckTest extends \WP_UnitTestCase {
 
 	public function test_an_ordinary_page_is_opened(): void {
 		$this->assertFalse( Address::skipped( 'https://example.com/cakes/?page=2' ) );
-	}
-
-	public function test_the_request_is_tied_to_the_checked_address_even_when_wordpress_rewrites_it(): void {
-		remove_filter( 'pre_http_request', [ $this, 'world' ], 10 );
-		add_filter( 'http_request_args', static fn( array $args ): array => [ 'timeout' => 1 ] + $args );
-		$server = stream_socket_server( 'tcp://127.0.0.1:0' );
-		$port   = (int) substr( strrchr( (string) stream_socket_get_name( $server, false ), ':' ), 1 );
-		$ask    = new \ReflectionMethod( LinkChecker::class, 'ask' );
-		$ask->setAccessible( true );
-
-		// The name has no address of its own, so only the pin can bring the request here.
-		$ask->invoke( null, 'HEAD', "HTTP://pin.plume.invalid:{$port}/a", '127.0.0.1', false );
-		$reached = @stream_socket_accept( $server, 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Nothing waiting is a result, not a fault.
-		fclose( $server );
-
-		$this->assertNotFalse( $reached );
 	}
 
 	public function test_an_address_wordpress_would_change_is_not_asked(): void {

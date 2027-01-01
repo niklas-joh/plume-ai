@@ -16,7 +16,8 @@
 		"posts.draft",
 		"posts.schedule",
 		"registration.ensure",
-		"tier.sync"
+		"tier.sync",
+		"web.request"
 	],
 	"php": {
 		"class": "Plume\\Extension\\Api",
@@ -25,12 +26,14 @@
 			"VERSION_MAJOR"
 		],
 		"methods": {
+			"can_request_web": "can_request_web(): bool",
 			"ensure_registered": "ensure_registered(): ?WP_Error",
 			"link_licence": "link_licence(string $install_id, string $license_id = ''): WP_Error|array",
 			"site_token": "site_token(): string",
 			"start_background_run": "start_background_run(string $skill, int $user_id, int $budget, int $delay = 0): WP_Error|int",
 			"supports": "supports(string $capability): bool",
-			"sync_tier": "sync_tier(): WP_Error|string"
+			"sync_tier": "sync_tier(): WP_Error|string",
+			"web_request": "web_request(string $url, array $args = []): array"
 		},
 		"hooks": {
 			"CONNECTION_CHOICE": {

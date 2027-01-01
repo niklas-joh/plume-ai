@@ -663,8 +663,8 @@ while open review issues remain.
   "needs human review" are not valid reasons.
 - **A risk tier or sensitive path is not a reason to skip a fix**, for the review or the batch
   auto-fix. The tiers decide who may merge to `main`, and the Merge Gate enforces that. A bot
-  commit on the head branch of a T2 PR does not reach `main` and is still reviewed by the
-  owner before the merge, so auto-fix works on `risk:t2` and `needs-owner` branches as on any
+  commit on the head branch of a T2 PR voids its `claude-cleared` label, so it does not reach
+  `main` until the owner merges or the grounds are checked again, and auto-fix works on `risk:t2` and `needs-owner` branches as on any
   other. The one exception is the files that make up the gates themselves:
   `.github/workflows/`, `.github/actions/`, `.github/scripts/`, `.claude/settings.json`,
   `.claude/rules/` and `.claude/personas/`, and what limits the spend of a real-AI try

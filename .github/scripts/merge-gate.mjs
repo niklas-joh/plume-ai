@@ -261,12 +261,17 @@ export const SENSITIVE = [
 		re: /^plume-pro\/(plume-pro\.php|composer\.(json|lock)|readme\.txt|uninstall\.php|includes\/Core\/(Compat|Plugin)\.php|includes\/Skills\/PlanMyWeek\.php)$/,
 		why: 'Plume Pro licensing set-up, compatibility, dependencies or listing',
 	},
-	{ re: /^uninstall\.php$/, why: 'deletes user data' },
+	{ re: /^uninstall\.php$/, why: 'deletes user data', owner: true },
 	{
 		// .releaserc.json runs these inside the release job; check-wporg-zip.sh
 		// is what keeps Pro and Freemius code out of the WordPress.org zip.
 		re: /^\.releaserc\.json$|^bin\/(build-wporg|build-pro|stamp-since-tags)\.sh$/,
 		why: 'release pipeline',
+		owner: true,
+	},
+	{
+		re: /^bin\/setup-merge-gate\.sh$|^\.github\/(dependabot\.yml|CODEOWNERS)$/,
+		why: 'repository settings',
 		owner: true,
 	},
 	{
@@ -472,6 +477,7 @@ export function pollable( pr, now ) {
  * @param {boolean} pr.draft
  * @param {string}  pr.author      login of the PR author
  * @param {string[]} pr.labels
+ * @param {boolean} [pr.cleared]  the claude-cleared label is current (see clearanceCurrent)
  * @param {string[]} pr.files      changed paths, old names of renamed files included
  * @param {string[]} [pr.currentFiles] changed paths under their new names only; defaults to files
  * @param {boolean} [pr.incomplete]   the changed files could not all be listed
@@ -570,10 +576,13 @@ export function evaluate( pr ) {
 		return res( 'failure', 'Held for the owner: owner reviews and merges' );
 	}
 	// A file list that may be short could hide an owner path, so no label clears it.
-	if ( tier === 't2' && ( pr.incomplete || ! labels.has( CLEARED_LABEL ) ) ) {
+	if (
+		tier === 't2' &&
+		( pr.incomplete || ! labels.has( CLEARED_LABEL ) || pr.cleared !== true )
+	) {
 		return res(
 			'failure',
-			`Held for the owner: T2 without ${ CLEARED_LABEL }`
+			`Held for the owner: T2 without a current ${ CLEARED_LABEL } label`
 		);
 	}
 
@@ -627,6 +636,49 @@ export function evaluate( pr ) {
 		return res( 'failure', `Blocking review issue(s) open: ${ list }` );
 	}
 	return res( 'success', `Passed (${ tier.toUpperCase() }); merging`, true );
+}
+
+/**
+ * Whether the `claude-cleared` label still counts. It approves what was there when
+ * it was added, so a later push voids it, and a fork's branch never counts. Times
+ * are GitHub's own: the label event against the first check suite of the head
+ * commit. Anything missing fails closed.
+ *
+ * @param {Object}   input
+ * @param {Array<{event: string, created_at: string, label?: {name: string}}>} input.events PR issue events.
+ * @param {Array<{created_at: string}>} input.suites Check suites of the head commit.
+ * @param {?string}  input.headRepo owner/name the head branch is in.
+ * @param {string}   input.repo     owner/name of this repository.
+ * @return {boolean} True only when the label is newer than the head commit's arrival.
+ */
+export function clearanceCurrent( { events, suites, headRepo, repo } ) {
+	const labelled = events
+		.filter(
+			( e ) => e.event === 'labeled' && e.label?.name === CLEARED_LABEL
+		)
+		.map( ( e ) => Date.parse( e.created_at ) );
+	const arrived = suites.map( ( s ) => Date.parse( s.created_at ) );
+	return (
+		headRepo === repo &&
+		labelled.length > 0 &&
+		arrived.length > 0 &&
+		Math.max( ...labelled ) > Math.min( ...arrived )
+	);
+}
+
+async function isCleared( repo, pr ) {
+	if ( ! pr.labels.some( ( l ) => l.name === CLEARED_LABEL ) ) {
+		return false;
+	}
+	const { check_suites: suites } = await gh(
+		`/repos/${ repo }/commits/${ pr.head.sha }/check-suites?per_page=100`
+	);
+	return clearanceCurrent( {
+		events: await paged( `/repos/${ repo }/issues/${ pr.number }/events` ),
+		suites,
+		headRepo: pr.head.repo?.full_name,
+		repo,
+	} );
 }
 
 // ── GitHub I/O ─────────────────────────────────────────────────────────────
@@ -899,6 +951,7 @@ async function main() {
 			: null,
 		author: pr.user.login,
 		labels: pr.labels.map( ( l ) => l.name ),
+		cleared: await isCleared( repo, pr ),
 		files: changedPaths( rows ),
 		currentFiles: rows.map( ( f ) => f.filename ),
 		incomplete: listIncomplete( pr.changed_files, rows.length ),

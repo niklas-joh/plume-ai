@@ -260,8 +260,8 @@ final class OutsideCard {
 					'is_new'      => null === $post,
 					'before'      => (string) ( $preview['post']['content'] ?? '' ),
 					'after'       => (string) $preview['proposed'],
-					'changes'     => $preview['changes'],
-					'skipped'     => $preview['skipped'],
+					'changes'     => $preview['changes'] ?? null,
+					'skipped'     => $preview['skipped'] ?? null,
 				];
 				// Read again: the preview notes on it what the person has been shown.
 				$plan = \get_transient( $key );

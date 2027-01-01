@@ -16,6 +16,7 @@ use Plume\Tools\OutsideApps;
 use Plume\Tools\OutsideCard;
 use Plume\Tools\OutsideServer;
 use Plume\Tools\OutsideSuggestion;
+use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolPermissions;
 
 /**
@@ -151,7 +152,7 @@ class OutsideCardTest extends IntegrationTestCase {
 			]
 		);
 		$first = $this->suggest_change( $post, 'New words.' );
-		$key   = "plume_plan_{$this->admin}_{$first['version']}";
+		$key   = ToolExecutor::plan_transient_key( $this->admin, $first['version'] );
 		$plan  = get_transient( $key );
 
 		$shown = $this->show( $first );

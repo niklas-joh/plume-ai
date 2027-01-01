@@ -127,7 +127,7 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 	const folded = FOLDED[ view?.status ];
 	const approved = view?.status === 'approved';
 	const waiting = view?.status === 'waiting';
-	// Also what can only be approved in Plume, which comes with its text and no code.
+	// Also what can only be approved in Plume, which comes with its text and no approval code.
 	const readable =
 		waiting || ( view?.status === 'review' && view.after !== undefined );
 	const postStatus = view?.post_status ?? 'draft';

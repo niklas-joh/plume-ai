@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * own controls show them and a theme's styling does not beat them. The CSS stays as it is, for what
  * no control holds. A setting beats it, so a change made in the editor shows.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class BlockSettings {
 
@@ -66,7 +66,7 @@ final class BlockSettings {
 	/**
 	 * The markup of blocks, with the values their styling gives them in their settings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $markup Blocks as Blocks writes them, under one outer block.
 	 * @param string $css    That block's own CSS for every screen size, as DesignCss leaves it.
 	 * @return string
@@ -87,7 +87,7 @@ final class BlockSettings {
 	 * CSS that has to beat the block settings: what is for one screen size only, or while a part is
 	 * pointed at or open. WordPress marks its own such settings the same way.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $css    CSS as DesignCss leaves it.
 	 * @param bool   $screen Whether all of it is for one screen size.
 	 * @return string

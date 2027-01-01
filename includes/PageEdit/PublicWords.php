@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Each address is asked for once in a request, after one page gives no answer no other page is, and
  * after 20 seconds of asking nothing more is: what was not asked for counts as not seen.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PublicWords {
 
@@ -82,7 +82,7 @@ final class PublicWords {
 	 * Whether the words of a published page may be used: a visitor gets every line and picture of
 	 * them, or the site is closed to visitors and the page shows them to nobody signed in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $page Published page without a password.
 	 * @return bool False also for a page with no words.
 	 */
@@ -113,7 +113,7 @@ final class PublicWords {
 	 * page and at an address that does not exist. An address that does not exist leading to the home
 	 * address is what some plugins do on open sites, so that counts as open.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $page The page that was not seen.
 	 * @return bool
 	 */
@@ -142,7 +142,7 @@ final class PublicWords {
 	/**
 	 * Whether some words stand on the home page a visitor gets.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $words Words.
 	 * @return bool False also without an answer, with an error, or for no words.
 	 */

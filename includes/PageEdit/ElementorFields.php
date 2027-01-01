@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * elements keep each value with its type beside it, as `{$$type, value}`: the type is kept and
  * only what it holds changes.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ElementorFields {
 
@@ -31,7 +31,7 @@ final class ElementorFields {
 	 * line of words, `plain` none, `link` an address and `picture` a Media Library picture. An
 	 * array is a repeater's own fields.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const FIELDS = [
 		'heading'     => [
@@ -130,7 +130,7 @@ final class ElementorFields {
 	/**
 	 * The page's widgets that hold something, numbered in the order they appear.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed> $elements The page's elements.
 	 * @return array<int, array{number: int, id: string, widget: string, fields: array<string, array{type: string, value: mixed, typed?: bool}>, left: string[], section: int}>
 	 *         `left` names fields of the widget that stay as they are. A part with no `fields` is left alone whole.
@@ -147,7 +147,7 @@ final class ElementorFields {
 	/**
 	 * The setting that holds a widget's list lines, tabs or accordion lines.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $widget Widget.
 	 * @return string Empty when it has none.
 	 */
@@ -321,7 +321,7 @@ final class ElementorFields {
 	/**
 	 * What may be done with an element as a whole, without what it holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $element Element.
 	 * @return int 0 to move, remove or copy it, 1 to move or remove it only, 2 for none of these.
 	 *             Code, shortcodes and being hidden on every screen size make it 2.
@@ -424,7 +424,7 @@ final class ElementorFields {
 	/**
 	 * Check one new value, and give it as it would be stored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array{type: string, value: mixed, typed?: bool} $field  The field as read.
 	 * @param mixed                                           $value  New words or address.
 	 * @param mixed                                           $image  New picture's ID.
@@ -511,7 +511,7 @@ final class ElementorFields {
 	/**
 	 * The addresses a value holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $type  Field type.
 	 * @param mixed  $value Value.
 	 * @return string[]
@@ -527,7 +527,7 @@ final class ElementorFields {
 	/**
 	 * The page's elements with new values put in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed>                                             $elements The page's elements.
 	 * @param array<int, array{id: string, field: string, new: mixed}> $changes  Checked changes.
 	 * @return array<mixed>

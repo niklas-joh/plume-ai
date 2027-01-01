@@ -17,28 +17,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Kept beside the message and never in it, so what the person typed stays what they typed.
  * Only the provider's copy of the chat carries it, as quoted data.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SelectedPart {
 
 	/**
 	 * The key of a stored message's meta.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const META_KEY = 'quote';
 
 	/**
 	 * The most characters kept: enough to know which part is meant.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_LENGTH = 200;
 
 	/**
 	 * The words as they are kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $words What the browser sent.
 	 * @return string '' for none.
 	 */
@@ -49,7 +49,7 @@ final class SelectedPart {
 	/**
 	 * The words a stored message holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $message Message row.
 	 * @return string '' for none.
 	 */
@@ -64,7 +64,7 @@ final class SelectedPart {
 	 *
 	 * Written as a JSON string, so words from the post cannot close their own quotation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{role: string, content: string}> $messages Chat messages.
 	 * @param array<int, string>                               $quotes   Words by the message's position.
 	 * @return array<int, array{role: string, content: string}>

@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Only published pages, only while a saved description would be printed, and only after the page itself
  * has been looked at: another plugin or the theme may print one, or hide the page from search.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DescriptionReader {
 
@@ -31,7 +31,7 @@ final class DescriptionReader {
 	/**
 	 * The pages worth looking at, home page first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return int[]
 	 */
@@ -65,7 +65,7 @@ final class DescriptionReader {
 	/**
 	 * Whether a page needs listing. Only one with no saved description needs its page loaded.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param int $post_id The page.
 	 * @return bool|null True when visitors get none, false when they get one or the page is hidden from
@@ -84,7 +84,7 @@ final class DescriptionReader {
 	/**
 	 * Whether a page prints a search description.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $html The page.
 	 */
@@ -95,7 +95,7 @@ final class DescriptionReader {
 	/**
 	 * Whether a page asks search engines to leave it out.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $html The page.
 	 */
@@ -124,7 +124,7 @@ final class DescriptionReader {
 	/**
 	 * Whether there are words an AI could write a description from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param \WP_Post $post The page.
 	 */

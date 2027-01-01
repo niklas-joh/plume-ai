@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Asks the AI for Plume\Extension\Pages, which is the public face of this and says what each call
  * takes, returns and refuses. It checks who may call. Nothing here does.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageAuthor {
 
@@ -43,7 +43,7 @@ final class PageAuthor {
 	/**
 	 * Why the chosen connection cannot write a page now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{code: string, message: string}|null
 	 */
 	public static function writing_refusal(): ?array {
@@ -55,7 +55,7 @@ final class PageAuthor {
 	/**
 	 * Pages::ask(), once the caller has been checked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $question As for Pages::ask().
 	 * @param callable             $check    Its `check`.
 	 * @return array<string, mixed> As Pages::ask().
@@ -93,7 +93,7 @@ final class PageAuthor {
 	/**
 	 * Pages::write(), once the caller has been checked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>      $page  As for Pages::write().
 	 * @param array<string, mixed>|null $today The page being written again: what NewVersion::read() gives with links
 	 *                                         by name, and its `title` and saved `content`. Null for a new page.
@@ -259,7 +259,7 @@ final class PageAuthor {
 	/**
 	 * A refusal in the shape Pages returns.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string   $code    Stable code.
 	 * @param string   $message Plain sentence.
 	 * @param int|null $credits Credits used, when the AI was asked.
@@ -353,7 +353,7 @@ final class PageAuthor {
 	/**
 	 * What a person is told when the AI gave nothing usable.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function no_answer(): string {

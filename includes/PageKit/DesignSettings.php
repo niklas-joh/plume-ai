@@ -17,14 +17,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A design is a look (`style`) and four adjustments: colour, corners, spacing and headings. An
  * empty adjustment leaves the look as it is. Only these fixed values are ever stored or drawn.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DesignSettings {
 
 	/**
 	 * Values each adjustment can take, besides the empty one. The colour is a theme colour's name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CHOICES = [
 		'corners'  => [ 'square', 'soft', 'round' ],
@@ -35,7 +35,7 @@ final class DesignSettings {
 	/**
 	 * What each look already does for an adjustment that has only two values.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const OWN = [
 		'clear'    => [
@@ -68,7 +68,7 @@ final class DesignSettings {
 	 * A design with every part present and known. Anything else becomes empty, as does a
 	 * value the look already has, so that one design is only ever written one way.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $input Any of `style`, `colour`, `corners`, `spacing` and `headings`.
 	 * @return array{style: string, colour: string, corners: string, spacing: string, headings: string, background?: string}
 	 */
@@ -96,7 +96,7 @@ final class DesignSettings {
 	/**
 	 * Whether a design was asked to have no dark background.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $design Design, list entry, or tool arguments.
 	 * @return bool
 	 */

@@ -208,7 +208,7 @@ class BlockSerializer {
 	 * fenced block: the editor reports a code block that has them as broken.
 	 *
 	 * @since 1.9.0
-	 * @since NEXT_VERSION Drops the attributes of the `<code>` tag.
+	 * @since 2.8.0 Drops the attributes of the `<code>` tag.
 	 * @param string $inner Inner HTML of the pre element.
 	 * @return string Gutenberg code block markup.
 	 */

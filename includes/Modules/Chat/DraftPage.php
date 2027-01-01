@@ -32,14 +32,14 @@ use Plume\Tools\ToolRegistry;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DraftPage {
 
 	/**
 	 * Query argument that names the plan. The nonce's action is this and the plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const QUERY = 'plume_draft';
 
@@ -62,7 +62,7 @@ final class DraftPage {
 	/**
 	 * Register the front end handler.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -72,14 +72,14 @@ final class DraftPage {
 	/**
 	 * Whether drafts are shown in the theme on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function enabled(): bool {
 		/**
 		 * Filters whether a new post draft is shown in the site's own theme.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $enabled Default true.
 		 */
 		return (bool) \apply_filters( 'plume_draft_view_enabled', true );
@@ -88,7 +88,7 @@ final class DraftPage {
 	/**
 	 * What a review of a new post shows beside its text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $plan_id  The waiting plan.
 	 * @param array  $plan     The stored plan of a new post.
 	 * @param string $proposed Its body as it would be saved.
@@ -106,7 +106,7 @@ final class DraftPage {
 	/**
 	 * What a review of a change to a post shows beside its list of changes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $plan_id  The waiting plan.
 	 * @param array  $plan     The stored plan of an update.
 	 * @param string $proposed The body as it would be saved.
@@ -145,7 +145,7 @@ final class DraftPage {
 	 * Turn this request into the draft, for the person whose draft it is. Any other request is
 	 * left alone, so it gets the site's ordinary page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP $wp The request.
 	 * @return void
 	 */
@@ -194,7 +194,7 @@ final class DraftPage {
 	/**
 	 * The address of a kept change to a page, drawn in the theme.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Page.
 	 * @param string $change  The kept change.
 	 * @return string '' when it cannot be shown that way.
@@ -376,7 +376,7 @@ final class DraftPage {
 	/**
 	 * Add the draft's own headers, beside any the site sends. Without them no template is used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $template Template about to be used.
 	 * @return string The template, or '' for an empty answer when it is too late for headers.
 	 */

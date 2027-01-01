@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * It only filters what is drawn in this one request: nothing is saved. FrameView hooks it in after
  * it has checked who is asking.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class FrameMenu {
 
@@ -45,7 +45,7 @@ final class FrameMenu {
 	/**
 	 * Draw this request as the site will be.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>  $setup  Set-up.
 	 * @param string                $shown  Name of the page framed.
 	 * @param int                   $framed ID of the page framed.

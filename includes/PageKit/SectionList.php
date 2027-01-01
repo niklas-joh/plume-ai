@@ -51,7 +51,7 @@ final class SectionList {
 	/**
 	 * Most sections a page may have.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_SECTIONS = 20;
 
@@ -287,7 +287,7 @@ GUIDE;
 	/**
 	 * What each field that is not plain words holds, for a model that is not shown the schema.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function field_shapes(): string {
@@ -297,7 +297,7 @@ GUIDE;
 	/**
 	 * The types of section, the fields each uses and the tones.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function section_types(): string {
@@ -323,7 +323,7 @@ GUIDE;
 	/**
 	 * What words may hold.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function word_rules(): string {
@@ -335,7 +335,7 @@ GUIDE . ' ' . self::time_rule();
 	/**
 	 * How times are written, for a new page and for a change to one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function time_rule(): string {
@@ -345,7 +345,7 @@ GUIDE . ' ' . self::time_rule();
 	/**
 	 * What must never be made up.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function no_inventing(): string {
@@ -399,7 +399,7 @@ GUIDE;
 	 * Form plugins leave their fields to the theme, which styles them for the page's background.
 	 * On a tint some themes' fields cannot be seen, so a form is never tinted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string      $type  Section type.
 	 * @param string|null $asked Tone asked for.
 	 * @return string|null
@@ -566,7 +566,7 @@ GUIDE;
 	/**
 	 * Sections as a model sent them, without any layout it named: only an add-on may.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $sections Anything.
 	 * @return mixed
 	 */
@@ -579,7 +579,7 @@ GUIDE;
 	/**
 	 * Whether a type's item words are kept as plain text, for whoever draws them to escape.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $type Section type.
 	 * @return bool
 	 */
@@ -590,7 +590,7 @@ GUIDE;
 	/**
 	 * Whether a value can name a section layout.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $value Anything.
 	 * @return bool
 	 */
@@ -982,7 +982,7 @@ GUIDE;
 	/**
 	 * Where a picture is, when the current person may use it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $id Attachment ID.
 	 * @return string|null Null when the number is no picture this person may see.
 	 */

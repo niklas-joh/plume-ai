@@ -181,7 +181,7 @@ final class ToolAbilities {
 	 * only: what a change may hold depends on what the page is built with, so reading a page
 	 * gives that shape as `changes_format`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, array<string, mixed>>
 	 */
 	public static function page_registrations(): array {
@@ -416,7 +416,7 @@ final class ToolAbilities {
 	 *
 	 * The page checks work for the current user, so the call must run as them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $input The call's input, not yet checked against the schema.
 	 * @return bool
 	 */
@@ -482,7 +482,7 @@ final class ToolAbilities {
 	/**
 	 * The words plan_update may send instead of a body, for a page that is changed as a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed> Empty while pages cannot be changed by asking.
 	 */
 	private static function word_changes(): array {
@@ -893,7 +893,7 @@ final class ToolAbilities {
 	 * answered with them (PageTools::plan()). The ability checks only the outline of the list, so that
 	 * SectionList, which can say what to correct, checks the rest.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>
 	 */
 	private static function plan_page(): array {

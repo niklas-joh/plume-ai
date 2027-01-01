@@ -23,35 +23,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Only a person's click reaches this class. It saves a draft, never anything public, and either the
  * whole page is saved as built or nothing is left behind.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageMaker {
 
 	/**
 	 * Post meta holding what the person still has to check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const META = '_plume_page_check';
 
 	/**
 	 * Post meta: the website a page's words came from. Its words are that website's, not the author's.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const FROM_SITE = '_plume_page_from_site';
 
 	/**
 	 * Longest page title, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const TITLE_MAX = 60;
 
 	/**
 	 * Whether a title can be used for a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $title What the model sent.
 	 * @return bool One line of plain words, not too long.
 	 */
@@ -66,7 +66,7 @@ final class PageMaker {
 	/**
 	 * Make the page, or say where it already is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string      $id      List ID.
 	 * @param int         $user_id The person who clicked.
 	 * @param string|null $look    The look they picked, if any.
@@ -101,7 +101,7 @@ final class PageMaker {
 	/**
 	 * Where a made page is now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return array{state: string, edit_url?: string}|\WP_Error
 	 */
@@ -133,7 +133,7 @@ final class PageMaker {
 	/**
 	 * The page card of a stored chat message, as the chat shows it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $meta The message's stored meta.
 	 * @return array<string, mixed>|null `id`, `title`, `sections`, and `state` once the page was made.
 	 */
@@ -175,7 +175,7 @@ final class PageMaker {
 	 * The list's sections as they can be built today. A picture or form that has gone since the chat is
 	 * left out, so that a page somebody spent credits on still opens.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, mixed> $sections Sections as the model sent them.
 	 * @return array{0: array<int, mixed>, 1: string[]} The sections, and what to tell the person was left out.
 	 */
@@ -219,7 +219,7 @@ final class PageMaker {
 	/**
 	 * Whether a section or item names a picture that cannot be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $holder Section or item.
 	 * @return bool
 	 */
@@ -232,7 +232,7 @@ final class PageMaker {
 	/**
 	 * The answer for a list that is not this person's to use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	public static function gone(): \WP_Error {
@@ -242,7 +242,7 @@ final class PageMaker {
 	/**
 	 * Make the page while holding the lock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string      $id      List ID.
 	 * @param int         $user_id The person who clicked.
 	 * @param string|null $look    The look they picked, if any.
@@ -338,7 +338,7 @@ final class PageMaker {
 	/**
 	 * Note a finished page on the post, the list and the chat message.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $id       List ID.
 	 * @param array<string, mixed> $lookup   The list.
 	 * @param int                  $post_id  The page.
@@ -382,7 +382,7 @@ final class PageMaker {
 	/**
 	 * The answer when WordPress did not store the page as built.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	private static function not_saved(): \WP_Error {

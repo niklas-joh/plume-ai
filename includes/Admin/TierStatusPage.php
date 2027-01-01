@@ -50,8 +50,8 @@ class TierStatusPage {
 	 *                     and a site waiting for a choice of connection is sent to make it.
 	 * @since 2.7.0 Offers Claude through WordPress in place of an own key where new keys are
 	 *                     not taken, and says Plume Pro will need a newer WordPress on an old one.
-	 * @since NEXT_VERSION Part of Settings, so without a header and the link to the API keys.
-	 * @since NEXT_VERSION The upgrade card shows the set-up of a site: a new one, or a new look for one
+	 * @since 2.8.0 Part of Settings, so without a header and the link to the API keys.
+	 * @since 2.8.0 The upgrade card shows the set-up of a site: a new one, or a new look for one
 	 *                     that has pages.
 	 * @return void
 	 */

@@ -62,7 +62,7 @@ class SeoModule {
 	/**
 	 * User meta saying that this person has closed the line about Plume Pro's site check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const CHECK_HINT_CLOSED = 'plume_seo_site_check_hint';
 
@@ -70,7 +70,7 @@ class SeoModule {
 	 * What the prompt asks for under each SEO field's key. The alt text line
 	 * depends on whether the image is sent, so the caller fills it in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const VALUE_LINES = [
 		'meta_title'     => 'SEO title, maximum ' . self::META_TITLE_MAX . ' characters, compelling and keyword-rich',
@@ -119,7 +119,7 @@ class SeoModule {
 	 * Where the line about Plume Pro's site check leads. Not shown where that check would list no
 	 * page: a site hidden from search engines, or one whose only SEO plugin Plume cannot write to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string '' when the line is not shown.
 	 */
 	public static function site_check_hint(): string {
@@ -276,7 +276,7 @@ class SeoModule {
 	 * @since 2.5.0 All four values are written in the resolved content language
 	 *                     (see ContentLanguage), on every path rather than the alt text alone.
 	 * @since 2.6.0 meta_title and og_description are cut to the search result limits.
-	 * @since NEXT_VERSION Accepts $field.
+	 * @since 2.8.0 Accepts $field.
 	 * @param int    $post_id        Post ID to generate metadata for.
 	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
 	 * @param string $surface        Plugin screen the request came from (Surface::VALUES), for usage
@@ -435,7 +435,7 @@ class SeoModule {
 	 * @since 2.4.0
 	 * @since 2.5.0 Accepts $language_sentence, so all four values are written in
 	 *                     the resolved language on every path, image or no image.
-	 * @since NEXT_VERSION Takes the wanted keys, so one field can be asked for.
+	 * @since 2.8.0 Takes the wanted keys, so one field can be asked for.
 	 * @param string               $title             Post title.
 	 * @param string               $excerpt           Current excerpt.
 	 * @param string               $content           Post text, already cut to 2000 characters.
@@ -715,7 +715,7 @@ class SeoModule {
 	 *                     `alt_text_source` and `has_featured_image`.
 	 * @since 2.7.0 A timeout is reported as 'request_timeout', and a missing own key
 	 *                     as 422 'provider_key_missing'.
-	 * @since NEXT_VERSION Accepts `field`, to write one value only.
+	 * @since 2.8.0 Accepts `field`, to write one value only.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -770,9 +770,9 @@ class SeoModule {
 	 * @since 2.4.0 Returns a 'skipped' map of field => reason code; alt text is read back after saving.
 	 * @since 2.6.0 Each meta key is checked against the user before it is written.
 	 * @since 2.6.0 Takes unslashed values and keeps their backslashes.
-	 * @since NEXT_VERSION The title and description also reach All in One SEO, SEOPress,
+	 * @since 2.8.0 The title and description also reach All in One SEO, SEOPress,
 	 *                     The SEO Framework and sites with no SEO plugin.
-	 * @since NEXT_VERSION The same for Slim SEO, SmartCrawl, Squirrly and Jetpack SEO tools.
+	 * @since 2.8.0 The same for Slim SEO, SmartCrawl, Squirrly and Jetpack SEO tools.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -880,7 +880,7 @@ class SeoModule {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 The reply carries apply_for_post()'s 'skipped' map of field => reason code.
-	 * @since NEXT_VERSION The reply carries 'values', each saved field as it was cleaned.
+	 * @since 2.8.0 The reply carries 'values', each saved field as it was cleaned.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -1040,7 +1040,7 @@ class SeoModule {
 	/**
 	 * The status of the SEO title or description.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Post ID.
 	 * @param string $field   'meta_title' or 'og_description'.
 	 * @param string $value   What the page shows, empty when nothing.

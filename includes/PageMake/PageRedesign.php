@@ -35,7 +35,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Matching draws with the kit as it is today, so a change to the markup the kit writes stops
  * pages made before it from matching.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageRedesign {
 
@@ -58,7 +58,7 @@ final class PageRedesign {
 	/**
 	 * Whether the current user may change this page's design, and the page when so.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return \WP_Post|\WP_Error
 	 */
@@ -77,7 +77,7 @@ final class PageRedesign {
 	/**
 	 * What the editor needs to offer another design for the page that is open.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page open in the editor, or 0.
 	 * @return array{postId: int, kept: bool, design?: string, name?: string, swatch?: string}|null
 	 *         Null where nothing about designs is shown. `kept` is false for a page Plume made
@@ -118,7 +118,7 @@ final class PageRedesign {
 	/**
 	 * A design as the button names it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, string> $design Its settings.
 	 * @return array{design: string, name: string, swatch: string} `design` is '' for settings no
 	 *         design has any more, such as those of a saved design changed since.
@@ -143,7 +143,7 @@ final class PageRedesign {
 	/**
 	 * A page's sections in another design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[]              $sections Each top-level block of the page, as the editor writes it.
 	 * @param array<string, mixed>  $record   From PageSource::of().
 	 * @param array<string, string> $design   The new design's settings.
@@ -213,7 +213,7 @@ final class PageRedesign {
 	/**
 	 * The design a page is drawn in now, going by what its sections match.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $content Page content.
 	 * @param array<string, mixed> $record  From PageSource::of().
 	 * @return array<string, string>|null Null when no section matches any design it was drawn in.

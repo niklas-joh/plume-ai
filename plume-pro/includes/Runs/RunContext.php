@@ -145,7 +145,7 @@ final class RunContext {
 	/**
 	 * The note its starter left on the run, or ''.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public function trigger_ref(): string {

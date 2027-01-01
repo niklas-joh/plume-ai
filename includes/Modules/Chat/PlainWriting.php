@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PlainWriting {
 
@@ -134,7 +134,7 @@ final class PlainWriting {
 	/**
 	 * Whether every part of a saved body is on the list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Block content, as it would be saved.
 	 * @return bool
 	 */
@@ -157,7 +157,7 @@ final class PlainWriting {
 	/**
 	 * Whether a text holds no characters that a reader cannot see.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text Plain text.
 	 * @return bool False also for text that is not UTF-8.
 	 */

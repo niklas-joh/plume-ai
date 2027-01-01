@@ -19,28 +19,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A form is only ever named by its number, and a number is only accepted when it belongs to a
  * published form of a plugin that is active now.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ContactForms {
 
 	/**
 	 * Most forms named to the model.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const LISTED = 5;
 
 	/**
 	 * Longest form name passed on, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const NAME_MAX = 40;
 
 	/**
 	 * Post type of each plugin's forms, keyed by the plugin's name in this class.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const TYPES = [
 		'cf7'     => 'wpcf7_contact_form',
@@ -55,7 +55,7 @@ final class ContactForms {
 	/**
 	 * The plugins that are active now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[] `cf7` and `wpforms`.
 	 */
 	private static function active(): array {
@@ -73,7 +73,7 @@ final class ContactForms {
 	/**
 	 * Which active plugin a published form belongs to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $id Form number.
 	 * @return string|null `cf7` or `wpforms`, or null when the number is no usable form.
 	 */
@@ -91,7 +91,7 @@ final class ContactForms {
 	 *
 	 * Names are other people's words: they are cut to one short line of plain text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<int, string> Form number => name.
 	 */
 	public static function listed(): array {
@@ -121,7 +121,7 @@ final class ContactForms {
 	/**
 	 * The listed forms in the shape a model is given them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int[] $first Forms to name before the listed ones, however old they are, such as those on the page
 	 *                     being written again. Only usable forms, as numbered() gives them.
 	 * @return array<int, array{id: int, name: string}>
@@ -143,7 +143,7 @@ final class ContactForms {
 	 * Saved content with every form of an active plugin replaced by a mark, for numbered() to read back
 	 * once the rest of the shortcodes are gone. Anything that names no usable form is left as it is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content Saved content, block comments and all.
 	 * @return string
 	 */
@@ -179,7 +179,7 @@ final class ContactForms {
 	/**
 	 * Words with each mark of mark() written as `[form 14]`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text Words.
 	 * @return array{0: string, 1: int[]} The words, and the numbers of the forms in them, in order.
 	 */
@@ -223,7 +223,7 @@ final class ContactForms {
 	/**
 	 * The shortcode that shows a form.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $plugin `cf7` or `wpforms`.
 	 * @param int    $id     Form number.
 	 * @return string

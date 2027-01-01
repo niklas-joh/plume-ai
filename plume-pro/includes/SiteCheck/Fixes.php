@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * there before and can put it back. Each item is read again now, so a link is found where it is today
  * and nothing is changed by position from an old reading.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Fixes {
 
@@ -31,7 +31,7 @@ final class Fixes {
 	/**
 	 * A new address as it may be saved, or null for one that may not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $address What was typed or picked: a full web address, or a path on this site.
 	 */
@@ -52,7 +52,7 @@ final class Fixes {
 	/**
 	 * The record for these choices.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<int,array<string,mixed>>    $rows         Findings the person may change.
 	 * @param array<string,array<string,mixed>> $choices      `[ 'choice' => 'new'|'remove', 'address' => string ]` by finding key.
@@ -183,7 +183,7 @@ final class Fixes {
 	/**
 	 * The edits that change or take off every link to one address, or none when any of them cannot be.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<int,array<string,mixed>>      $links Links of the item, as LinkReader::links() gives them.
 	 * @param array<int,array{int,string,string}> $held As LinkReader::settings_holding() gives them.

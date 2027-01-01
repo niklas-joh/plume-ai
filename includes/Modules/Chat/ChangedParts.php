@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ChangedParts {
 
@@ -54,7 +54,7 @@ final class ChangedParts {
 	/**
 	 * The proposed body with each changed part numbered on its first tag.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $saved    The post's content as saved.
 	 * @param string $proposed The content as the change would save it.
 	 * @return array{content: ?string, parts: int, formatting: int, moved: int, removed: int, addresses: bool}

@@ -89,7 +89,7 @@ final class Client {
 	 * check ignores `using_provider()` and answers for every provider at once. It may cost a
 	 * model-list request to that provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string   $connector_id Core's connector id.
 	 * @param string[] $wanted       Shapes such as `16:9`, best first.
 	 * @return string|null The first shape one of its picture models takes, '' for none of
@@ -239,7 +239,7 @@ final class Client {
 	 * provider does today.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the connector that must make the picture, and its shape.
+	 * @since 2.8.0 Takes the connector that must make the picture, and its shape.
 	 * @param string $prompt       The image prompt.
 	 * @param string $model        Preferred model id, or '' to let core choose.
 	 * @param string $connector_id Connector that must make it, or '' for any.

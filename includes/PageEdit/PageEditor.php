@@ -49,7 +49,7 @@ final class PageEditor {
 	 * What the page holds is not looked at: the content to change is what the person has
 	 * open, which the caller checks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $post_id     Page.
 	 * @param bool $allow_posts Whether a post is taken too: only the change asked for in the editor is.
 	 * @return \WP_Post|\WP_Error
@@ -91,7 +91,7 @@ final class PageEditor {
 	 * version is written from it, and the page itself is not touched, so it may be in the
 	 * classic editor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $post_id     Page.
 	 * @param bool $allow_posts Whether a post is taken too.
 	 * @return \WP_Post|\WP_Error
@@ -133,7 +133,7 @@ final class PageEditor {
 	/**
 	 * Whether access() would let the current user ask for a change to this page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return bool
 	 */
@@ -230,7 +230,7 @@ final class PageEditor {
 	 * Whether the post type locks the layout of everything of its kind.
 	 *
 	 * @since 2.7.0
-	 * @since NEXT_VERSION Public, for the request that changes a page.
+	 * @since 2.8.0 Public, for the request that changes a page.
 	 * @param \WP_Post $post Page.
 	 * @return bool
 	 */

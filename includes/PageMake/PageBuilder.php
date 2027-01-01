@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The steps every page Plume makes goes through. Nothing here checks who is asking, takes a lock or
  * records what was made: that is the caller's work.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageBuilder {
 
 	/**
 	 * A list of sections as block content in a design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, mixed>         $sections    Sections in SectionList's shape.
 	 * @param array<string, string>     $design      Design settings, from PageLooks::settings().
 	 * @param bool                      $shows_title Whether the theme shows the page title itself.
@@ -45,7 +45,7 @@ final class PageBuilder {
 	/**
 	 * The title as WordPress will store it, for a new page that it would save unchanged for this person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $title   Page title.
 	 * @param string $content Page content.
 	 * @return string|null Null when WordPress would change the title or the content.
@@ -63,7 +63,7 @@ final class PageBuilder {
 	/**
 	 * Insert a draft page. Call finish() next, so that a caller can note the page in between.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                $title   Page title.
 	 * @param string                $content Page content.
 	 * @param int                   $user_id Author.
@@ -92,7 +92,7 @@ final class PageBuilder {
 	/**
 	 * Set what the theme needs on a draft, and check that the page was stored as built.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                                                                                           $post_id The draft.
 	 * @param string                                                                                        $content Content as built.
 	 * @param string                                                                                        $title   Title as it should be stored.
@@ -122,7 +122,7 @@ final class PageBuilder {
 	/**
 	 * The address of a new page, unique among the live ones.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $title   Page title.
 	 * @param string $content Page content.
 	 * @return string
@@ -142,7 +142,7 @@ final class PageBuilder {
 	 * Whether a page is a draft still exactly as Plume last built it, so that drawing it again
 	 * writes over nobody's work.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return bool
 	 */
@@ -161,7 +161,7 @@ final class PageBuilder {
 	/**
 	 * Whether someone has an autosave of this page that differs from what is saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return bool
 	 */

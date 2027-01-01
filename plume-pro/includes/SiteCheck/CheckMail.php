@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The findings quote text from the site, so nothing in them may become a link in a mail program: tags
  * are stripped, anything shaped like an address is replaced, and the dead address itself is left out.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class CheckMail {
 
@@ -28,7 +28,7 @@ final class CheckMail {
 	/**
 	 * Send the news to the person the month runs as, when they asked to be emailed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param int $user_id That person.
 	 */
@@ -66,7 +66,7 @@ final class CheckMail {
 	 * Text from the site, made safe to show in an email: no tags, and nothing a mail program would
 	 * turn into a link or a number to call. Escaping is left to the caller.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $text   The text.
 	 * @param int    $length Most characters kept.

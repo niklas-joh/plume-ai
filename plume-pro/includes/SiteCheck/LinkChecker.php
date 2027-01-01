@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * host no visitor could ever open. A refusal, a time out or a server error is `unknown`, because many
  * working sites answer a checker that way.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class LinkChecker {
 
@@ -52,7 +52,7 @@ final class LinkChecker {
 	 * Whether outside addresses can be asked safely here. Plume AI makes those requests, and an older one
 	 * cannot, so nothing outside the site is asked beside it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function can_ask_outside(): bool {
 		return Api::supports( 'web.request' ) && Api::can_request_web();
@@ -61,7 +61,7 @@ final class LinkChecker {
 	/**
 	 * What an address is like now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $url A full address, as Address::resolve() gives it.
 	 * @return array{verdict: string, why: string} `why` is `404`, `410`, `gone` or `local` for a dead one.

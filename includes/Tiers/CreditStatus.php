@@ -75,7 +75,7 @@ final class CreditStatus {
 	 * Credits left of the monthly allowance. Callers decide whether to show them: it says nothing
 	 * about which connection is in use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{left:int, limit:int}|null Null when the site has no credit limit.
 	 */
 	public static function left(): ?array {

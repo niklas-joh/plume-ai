@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Finds every link in block content or HTML, with where it stands, so the same reading serves the check,
  * the screen and the fix. Links inside code and links a visitor added are left alone.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class LinkReader {
 
@@ -50,7 +50,7 @@ final class LinkReader {
 	/**
 	 * Every link in some content.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $content Block content or HTML.
 	 * @param string $base    The address of the page it is shown on.
@@ -121,7 +121,7 @@ final class LinkReader {
 	 * Every place in the block settings that holds a link's address, as `[ at, old, address ]`. A file
 	 * block keeps it both in its HTML and in its settings, and the two must agree.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $content Block content.
 	 * @param string $base    The address of the page it is shown on.
@@ -149,7 +149,7 @@ final class LinkReader {
 	/**
 	 * The addresses a visitor's copy of a page links to, with the words of each.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $html The page.
 	 * @param string $base Its address.

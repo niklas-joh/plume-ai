@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws a page beside one coloured rail that runs down it and names what is next to it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SidebarLook extends AbstractLook {
 

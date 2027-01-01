@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A page is only drawn again while it is exactly as Plume built it, so nobody's own work is ever
  * written over. Nothing but the content changes, and no AI is called.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageRedraw {
 
 	/**
 	 * What a redraw needs, or why this page's look stays as it is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id      List ID.
 	 * @param int    $user_id The person asking.
 	 * @return array{post: \WP_Post, meta: array<string, mixed>, sections: array<int, mixed>}|\WP_Error
@@ -82,7 +82,7 @@ final class PageRedraw {
 	/**
 	 * Draw the page in a look.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id      List ID.
 	 * @param int    $user_id The person who clicked.
 	 * @param string $look    One of PageLooks::ids().
@@ -116,7 +116,7 @@ final class PageRedraw {
 	/**
 	 * Draw the page while holding the lock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id      List ID.
 	 * @param int    $user_id The person who clicked.
 	 * @param string $look    One of PageLooks::ids().
@@ -195,7 +195,7 @@ final class PageRedraw {
 	/**
 	 * The answer for a page whose look can no longer be changed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	private static function kept(): \WP_Error {

@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Published content, menus and widgets, each as an "item" the check can name, show and open.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Sources {
 
@@ -35,7 +35,7 @@ final class Sources {
 	 *
 	 * At most one more than a check reads is returned, so it can say when there was more.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return int[]
 	 */
@@ -71,7 +71,7 @@ final class Sources {
 	/**
 	 * The id of the page set as the front page, or 0.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function front_id(): int {
 		return 'page' === \get_option( 'show_on_front' ) ? (int) \get_option( 'page_on_front' ) : 0;
@@ -80,7 +80,7 @@ final class Sources {
 	/**
 	 * Whether a page builder draws this, so its links can only be read from the page a visitor gets.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param int $post_id The post.
 	 */
@@ -101,7 +101,7 @@ final class Sources {
 	/**
 	 * A post as an item.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param \WP_Post $post The post.
 	 * @return array<string,mixed>|null Null for a template of a theme that is not in use.
@@ -152,7 +152,7 @@ final class Sources {
 	/**
 	 * Menus and widgets, which are few enough to read in one go.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array<int,array{item: array<string,mixed>, links: array<int,array<string,mixed>>}>
 	 */
@@ -211,7 +211,7 @@ final class Sources {
 	/**
 	 * A page a builder draws, or the front page as a visitor gets it, as an item.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param int $post_id The page, or 0 for the front page.
 	 * @return array<string,mixed>

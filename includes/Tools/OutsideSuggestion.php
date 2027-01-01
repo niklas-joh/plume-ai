@@ -29,21 +29,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Nothing is kept beyond what the chat and the waiting plan or change already hold.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class OutsideSuggestion {
 
 	/**
 	 * Name of the tool that says what became of a suggestion.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CHECK = 'check_suggestion';
 
 	/**
 	 * Meta key of the reply that holds one version of a suggestion.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const META_KEY = 'outside';
 
@@ -55,7 +55,7 @@ final class OutsideSuggestion {
 	/**
 	 * The newest version of one of a person's suggestions.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $number  The suggestion's number, which is its chat's.
 	 * @param int $user_id Who asks.
 	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, replies: array, approved?: bool, opened?: array{lines?: string[], new?: string[], title?: string}}|null
@@ -88,7 +88,7 @@ final class OutsideSuggestion {
 	/**
 	 * Where the newest version stands.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $found   As find() gave it.
 	 * @param int                  $user_id Who asks, signed in.
 	 * @return array{status: string, post: int} `status` is `waiting`, `approved` with the saved
@@ -163,7 +163,7 @@ final class OutsideSuggestion {
 	/**
 	 * Tell another app what became of a suggestion of the person it is signed in as.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array{suggestion?: int, version?: string} $args    Arguments of the call.
 	 * @param int                                       $user_id Who the app is signed in as.
 	 * @return array<string, mixed>
@@ -228,7 +228,7 @@ final class OutsideSuggestion {
 	/**
 	 * Note that the person saved a suggested page change from Plume's chat.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $kept The change as KeptChange::find() gave it.
 	 * @return void
 	 */
@@ -240,7 +240,7 @@ final class OutsideSuggestion {
 	 * Note what a suggested change will leave on the post or page once saved, when it is put
 	 * into the editor. Nothing is saved yet, so this is not an approval.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $held   The waiting plan or kept change. `outside` says where its reply is.
 	 * @param string               $before Content as the editor held it.
 	 * @param string               $after  The same with the change in.
@@ -365,7 +365,7 @@ final class OutsideSuggestion {
 	/**
 	 * Where a suggestion is reviewed in Plume.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $chat_id Its chat.
 	 * @return string
 	 */
@@ -376,7 +376,7 @@ final class OutsideSuggestion {
 	/**
 	 * The status and address of a post a suggestion was saved as.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id The saved post.
 	 * @return array{post_status: string, url: string}
 	 */
@@ -394,7 +394,7 @@ final class OutsideSuggestion {
 	/**
 	 * Forget a version that a newer one has replaced, so that it can no longer be approved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $found   As find() gave it.
 	 * @param int                  $user_id Whose it is.
 	 * @return void

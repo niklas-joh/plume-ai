@@ -85,7 +85,7 @@ final class PlanApplier {
 	 * fields, because its title, body and status are on screen and editable already.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Adds 'saves_title'.
+	 * @since 2.8.0 Adds 'saves_title'.
 	 * @param array $plan    Stored plan.
 	 * @param int   $user_id WordPress user ID who is reviewing it.
 	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], plus 'seen_state' for an update
@@ -159,7 +159,7 @@ final class PlanApplier {
 	/**
 	 * Fingerprint of what an SEO proposal would write over, taken when its card is made.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param object $post Post the proposal is for.
 	 * @return string
 	 */
@@ -285,7 +285,7 @@ final class PlanApplier {
 	 * The review shows those values as they were, so approving would overwrite what the
 	 * person never saw. A plan that was never reviewed has no fingerprint and is let through.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $plan    Stored plan.
 	 * @param int   $user_id WordPress user ID who is approving it.
 	 * @return array|null ['error' => string, 'code' => string], or null when the plan may be applied.
@@ -319,7 +319,7 @@ final class PlanApplier {
 	/**
 	 * Hash one value of a post together with the stored values of some of its meta keys.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int      $post_id   Post ID.
 	 * @param string   $value     Status, or what an SEO proposal would write over.
 	 * @param string[] $meta_keys Meta keys to include.

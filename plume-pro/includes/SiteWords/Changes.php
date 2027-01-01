@@ -26,21 +26,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Every method changes the record it is given and stores it; call them inside WordsStore::locked().
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Changes {
 
 	/**
 	 * Most items in one request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ITEMS = 10;
 
 	/**
 	 * A record of what was ticked, with nothing changed yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $review Review.
 	 * @param string[]             $ticks  Place keys.
 	 * @return array<string, mixed>|null Null when nothing that can be changed was ticked.
@@ -85,7 +85,7 @@ final class Changes {
 	/**
 	 * Whether a record has work left to carry on with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>|null $record Record.
 	 * @return bool
 	 */
@@ -101,7 +101,7 @@ final class Changes {
 	/**
 	 * Change the next items.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $record Record, not being put back.
 	 * @param callable|null        $save   Keeps the record, for a caller with its own list of them.
 	 * @return bool False when the record could not be stored, and nothing further was changed.
@@ -128,7 +128,7 @@ final class Changes {
 	 * Put the next items back as they were. One that cannot be saved just now is `held`: it is not
 	 * asked again until the person presses once more.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $record Record.
 	 * @param callable|null        $save   Keeps the record, for a caller with its own list of them.
 	 * @return bool False when the record could not be stored.
@@ -345,7 +345,7 @@ final class Changes {
 	/**
 	 * A string with each old piece replaced, when every one is where it was.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                                 $value Stored string.
 	 * @param array<int, array{int, string, string}> $edits `[at, old, new]`.
 	 * @return string|null

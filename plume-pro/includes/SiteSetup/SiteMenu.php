@@ -19,14 +19,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Nothing here checks a right or keeps a record: Publisher does both.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SiteMenu {
 
 	/**
 	 * Names themes give the classic menu location of their header.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const HEADER_LOCATIONS = [ 'primary', 'menu-1', 'main', 'header', 'header-menu', 'main-menu', 'main_menu', 'primary-menu', 'primary_menu' ];
 
@@ -42,7 +42,7 @@ final class SiteMenu {
 	 * because the theme lists pages by itself, and `screen` when the person has to do it on the
 	 * WordPress screen at `url`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{status: string, type: string, id: int, reason: string, url: string}
 	 */
 	public static function find(): array {
@@ -52,7 +52,7 @@ final class SiteMenu {
 	/**
 	 * The pages the header's menu links to, in its order.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int[] Page IDs. Empty where find() names no menu.
 	 */
 	public static function page_ids(): array {
@@ -81,7 +81,7 @@ final class SiteMenu {
 	/**
 	 * Whether the footer of a block theme still holds the theme's example links, which lead nowhere.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function footer_has_examples(): bool {
@@ -101,7 +101,7 @@ final class SiteMenu {
 	/**
 	 * Classic menus to which WordPress adds every new page by itself.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int[]
 	 */
 	public static function auto_menus(): array {
@@ -114,7 +114,7 @@ final class SiteMenu {
 	/**
 	 * The link to a page in a classic menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $menu_id Menu.
 	 * @param int $page_id Page.
 	 * @return int The item's ID, or 0.
@@ -132,7 +132,7 @@ final class SiteMenu {
 	/**
 	 * The published links to a page in every classic menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $page_id Page.
 	 * @return int[] Item IDs.
 	 */
@@ -156,7 +156,7 @@ final class SiteMenu {
 	/**
 	 * Whether a classic menu holds a link of the person's own to the site's address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $menu_id Menu.
 	 * @return bool
 	 */
@@ -173,7 +173,7 @@ final class SiteMenu {
 	/**
 	 * Add a link to a page at the end of a classic menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $menu_id Menu.
 	 * @param int $page_id Page.
 	 * @return int The item's ID, or 0.
@@ -196,7 +196,7 @@ final class SiteMenu {
 	/**
 	 * Put items in the given order, in the places those items hold now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int[] $item_ids Items in the order wanted.
 	 * @return void
 	 */
@@ -219,7 +219,7 @@ final class SiteMenu {
 	/**
 	 * Whether an item is still the link that was added.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $menu_id Menu.
 	 * @param int    $item_id Item.
 	 * @param int    $page_id Page it linked to.
@@ -245,7 +245,7 @@ final class SiteMenu {
 	/**
 	 * A block menu with links added at its end. Saves nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                                                   $content   The `wp_navigation` post's content.
 	 * @param array<string, array{id: int, title: string, home: bool}> $pages     Name => page, in order.
 	 * @param bool                                                     $keep_home Whether a link to the site's address already there stands for the homepage.
@@ -285,7 +285,7 @@ final class SiteMenu {
 	/**
 	 * What a block menu already links to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $blocks The menu's blocks.
 	 * @return array{0: int[], 1: bool} The IDs linked, and whether some link leads to the site's address.
 	 */
@@ -303,7 +303,7 @@ final class SiteMenu {
 	/**
 	 * A block menu without the links that were added and are still as added. Saves nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                              $content Present content.
 	 * @param array<string, array<string, mixed>> $items   Name => attributes added.
 	 * @return array{content: string, left: string[]} `left` names the links that were changed and so stay.
@@ -338,7 +338,7 @@ final class SiteMenu {
 	/**
 	 * Save a block menu, and put the old content back if the site altered the new on the way in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $nav_id  The `wp_navigation` post.
 	 * @param string $content New content.
 	 * @return bool
@@ -525,7 +525,7 @@ final class SiteMenu {
 	/**
 	 * Whether an address is the site's own front.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $url Address.
 	 * @return bool
 	 */

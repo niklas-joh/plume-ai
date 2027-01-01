@@ -109,7 +109,7 @@ class EditorModule {
 	/**
 	 * Whether a change asked for beside this post or page is made in the editor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post open in the editor.
 	 * @return bool
 	 */
@@ -124,7 +124,7 @@ class EditorModule {
 	 * What to check on a page before publishing it: the details to fill in and, on a page
 	 * chat made that is opened from its card, its links, what was left out and the way back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $changeable The page open in the editor when it may be changed by asking, else 0.
 	 * @return array{opened: bool, details: array, leftOut?: array, links?: array, chatUrl?: string, binUrl?: string}|null
 	 *         Null for every other editor screen.

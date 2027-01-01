@@ -18,21 +18,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * WordPress shows a revision by comparing it with the next older entry, autosaves included.
  * So a pair is only worth keeping when the older one directly precedes the newer one.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ChangeRevisions {
 
 	/**
 	 * How far back to look for the newest saved revision past any autosaves (one per author).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const LOOK_BACK = 10;
 
 	/**
 	 * The newest revision of a post that is not an autosave.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post id.
 	 * @return int Revision id, or 0 when there is none or revisions are off.
 	 */
@@ -45,7 +45,7 @@ final class ChangeRevisions {
 	/**
 	 * The pair for a save that has just happened.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post that was saved.
 	 * @param int $before  What latest() returned before the save.
 	 * @return array{before:int,after:int}|null Null when the save made no revision (a change of
@@ -70,7 +70,7 @@ final class ChangeRevisions {
 	/**
 	 * A stored pair, or null when it is not two revision ids.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $pair Candidate, e.g. decoded from a message's meta.
 	 * @return array{before:int,after:int}|null
 	 */
@@ -92,7 +92,7 @@ final class ChangeRevisions {
 	 * WordPress 7.1 and later shows a revision in the block editor, with the changes marked on
 	 * the post. Otherwise its compare screen is used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post                    $post     Post that was changed; the caller has checked
 	 *                                              that the current user may edit it.
 	 * @param array{before:int,after:int} $pair     Revisions either side of the change.
@@ -123,7 +123,7 @@ final class ChangeRevisions {
 	/**
 	 * A post's newest revisions, autosaves included, in the order WordPress compares them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post id.
 	 * @return \WP_Post[] Newest first; empty when revisions are off.
 	 */
@@ -134,7 +134,7 @@ final class ChangeRevisions {
 	/**
 	 * Position of the newest entry that is not an autosave.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post[] $revisions Newest first.
 	 * @return int|null
 	 */

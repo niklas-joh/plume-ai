@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * their place. Nothing is ever built from scratch: what is new is a copy of something that is
  * already there.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ElementorStructure {
 
@@ -28,7 +28,7 @@ final class ElementorStructure {
 	 * `own` leaves what it holds out. Only what sits in a plain box is listed: the panels of a
 	 * nested accordion or the fields of a newer form are that element's own business.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed> $elements The page's elements.
 	 * @param string       $inside_of ID of the element they sit in.
 	 * @return array<string, array{element: array<string, mixed>, parent: string, own: int, fixed: int, section: int}>
@@ -62,7 +62,7 @@ final class ElementorStructure {
 	/**
 	 * The parts of a page with its boxes after them, so that both can be named by number.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $parts Parts, as ElementorFields::parts() gives them.
 	 * @param array $map   As map() gives it.
 	 * @return array<int, array<string, mixed>> A box has `holds`, the numbers of what is in it.
@@ -98,7 +98,7 @@ final class ElementorStructure {
 	 * the top stays at the top, and a column stays among its own. Nothing is taken out of, or
 	 * put into, a box that is locked, since that would change who sees it or how it looks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array  $map  As map() gives it.
 	 * @param string $id   Element to move.
 	 * @param string $next Element to put it next to.
@@ -134,7 +134,7 @@ final class ElementorStructure {
 	/**
 	 * A copy of an element with IDs of its own, for itself, its list lines and its styles.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $element Element.
 	 * @return array<string, mixed>
 	 */
@@ -165,7 +165,7 @@ final class ElementorStructure {
 	 * The page's elements with lines added and removed, then copies put in, moves made and
 	 * elements taken out. Each names what it works on by ID, so one does not shift another.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed>                     $elements The page's elements.
 	 * @param array<int, array<string, mixed>> $steps    Each with `op` and `id`. `add` has `node`,
 	 *                                                   `move` has `to` and `before`. For a line of
@@ -232,7 +232,7 @@ final class ElementorStructure {
 	 * Whether the steps can all be done together: every move still fits after those before it,
 	 * and no removal takes away something that is moved, copied or given a line.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed>                     $elements The page's elements.
 	 * @param array<int, array<string, mixed>> $steps    As apply() takes them.
 	 * @return bool
@@ -261,7 +261,7 @@ final class ElementorStructure {
 	/**
 	 * Whether every element has an ID of its own, without which a step could reach another one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed> $elements The page's elements.
 	 * @return bool
 	 */

@@ -21,7 +21,7 @@ use Plume\Modules\Chat\DraftPage;
  *
  * It holds the page's number and title and what the person typed, and no page content.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class EditCard {
 
@@ -35,7 +35,7 @@ final class EditCard {
 	/**
 	 * The card to keep.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Page.
 	 * @param string $title   Its title.
 	 * @param string $request What the person asked, as typed.
@@ -52,7 +52,7 @@ final class EditCard {
 	/**
 	 * The card as the current user gets it, with where it leads.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed> $card As stored.
 	 * @return array<string, mixed>|null Null for a card that is not one: otherwise `id`, `title`,
 	 *         `request` and `edit_url`, which is empty while the change box would not be
@@ -152,7 +152,7 @@ final class EditCard {
 	/**
 	 * The changes a chat has worked out for one page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $messages Stored messages of the chat, oldest first.
 	 * @param int                              $post_id  Page.
 	 * @return string[] Their IDs, newest first. One may have been applied or have run out since.
@@ -173,7 +173,7 @@ final class EditCard {
 	/**
 	 * The pages and posts with a change from a chat that can still be applied.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $messages Stored messages of the chat, oldest first.
 	 * @return int[] Their IDs.
 	 */
@@ -202,7 +202,7 @@ final class EditCard {
 	/**
 	 * The card a stored reply holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $meta The message's meta column.
 	 * @return array<string, mixed>|null
 	 */

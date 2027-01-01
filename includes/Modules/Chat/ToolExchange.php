@@ -332,7 +332,7 @@ final class ToolExchange {
 	 * The return type mirrors wp_json_encode (string|false). The false path is unreachable
 	 * for the well-formed arrays tool results always are, so callers assign to string safely.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $result Tool result.
 	 * @return string|false
 	 */

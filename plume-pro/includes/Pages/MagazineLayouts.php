@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * would not suit. The same rule holds as there: what one draws may never change, and a layout with no
  * method here stays without one.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class MagazineLayouts {
 

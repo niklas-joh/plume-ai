@@ -20,14 +20,14 @@ use Plume\Admin\AdminMenu;
  * It holds words the person gave and a link to a screen. A tool that answers with one has changed
  * nothing. See Plume\Extension\Content.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ChatCard {
 
 	/**
 	 * Key of the card inside the meta JSON object, and in a reply's body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const META_KEY = 'link_card';
 
@@ -45,7 +45,7 @@ final class ChatCard {
 	/**
 	 * A card as it may be shown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $card `title`, `from`, `to`, `button`, `url` and `note`.
 	 * @return array{title: string, from: string, to: string, button: string, note: string, url: string}|null Null
 	 *         without a title, a button or an address of a Plume screen on this site.
@@ -70,7 +70,7 @@ final class ChatCard {
 	/**
 	 * The card a stored reply holds, checked again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $meta The message's meta column.
 	 * @return array<string, string>|null
 	 */

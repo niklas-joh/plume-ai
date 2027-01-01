@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Kept in unregistered user meta, so no REST route can write it, and apart for each site of a
  * network. The `plume_` prefix means removing Plume removes it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class OutsideApps {
 
@@ -32,7 +32,7 @@ final class OutsideApps {
 	/**
 	 * Forget a password when it is deleted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -43,7 +43,7 @@ final class OutsideApps {
 	 * Note that the app using a password draws cards. It is only ever added: an app also opens
 	 * connections that declare nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $user_id Whose password.
 	 * @param string $uuid    The password.
 	 * @return void
@@ -58,7 +58,7 @@ final class OutsideApps {
 	/**
 	 * Whether the person lets the app using a password approve.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $user_id Whose password.
 	 * @param string $uuid    The password.
 	 * @return bool
@@ -70,7 +70,7 @@ final class OutsideApps {
 	/**
 	 * The person's apps that draw cards, for the Settings screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id Whose apps.
 	 * @return array{apps: array<int, array{id: string, name: string, used: string}>, allowed: string[]}
 	 */
@@ -107,7 +107,7 @@ final class OutsideApps {
 	/**
 	 * Allow exactly these of the person's apps that draw cards.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int      $user_id Whose apps.
 	 * @param string[] $uuids   Passwords to allow. Any other password is left out.
 	 * @return void
@@ -123,7 +123,7 @@ final class OutsideApps {
 	/**
 	 * Forget a deleted password, on every site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $user_id Whose password.
 	 * @param array<string, mixed> $item    The deleted password.
 	 * @return void

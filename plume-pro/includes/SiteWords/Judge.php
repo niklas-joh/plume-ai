@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * of it is shown. The answer can tick, untick or rewrite a sentence already found. It can never add
  * a place, a link, a tag or a number.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Judge {
 
 	/**
 	 * Most sentences in one question.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PLACES = 25;
 
@@ -70,7 +70,7 @@ Answer for every number.';
 	/**
 	 * The next places to ask about.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array<string, mixed>> $places Places of a review.
 	 * @return string[] Place keys.
 	 */
@@ -96,7 +96,7 @@ Answer for every number.';
 	/**
 	 * About how many credits judging everything left would use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array<string, mixed>> $places Places of a review.
 	 * @return int 0 when there is nothing to ask.
 	 */
@@ -119,7 +119,7 @@ Answer for every number.';
 	/**
 	 * Ask about a batch.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $review Review.
 	 * @param string[]             $batch  Place keys.
 	 * @return array<string, mixed> `answer`, rows by number, and `credits`; or a refusal with `code`.
@@ -187,7 +187,7 @@ Answer for every number.';
 	 * The rows of an answer that can be read. A bad row costs that sentence its answer, never the
 	 * whole batch, which has been paid for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $input   The answer.
 	 * @param int[]                $numbers The numbers asked about.
 	 * @return array<int, array<string, string>>|WP_Error An error only when no row can be read.
@@ -218,7 +218,7 @@ Answer for every number.';
 	/**
 	 * Put the answer on the places asked about.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>              $review Review.
 	 * @param string[]                          $batch  Place keys asked about.
 	 * @param array<int, array<string, string>> $rows   From rows(). Empty when no answer came.
@@ -268,7 +268,7 @@ Answer for every number.';
 	/**
 	 * A sentence written again, when it holds nothing the old one and the new address do not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $sentence As stored.
 	 * @param string               $rewrite  From the AI.
 	 * @param array<string, mixed> $review   Review.

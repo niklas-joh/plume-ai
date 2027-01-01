@@ -302,7 +302,7 @@ final class ResultMapper {
 	/**
 	 * A candidate's finish reason, or '' when it does not say.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param object $candidate A Candidate from the AI Client.
 	 * @return string
 	 */
@@ -318,7 +318,7 @@ final class ResultMapper {
 	 * not become a post. The provider's words are not passed on, as they can carry a URL or other
 	 * private detail.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return void
 	 * @throws ProviderException When a candidate's finish reason is an error.

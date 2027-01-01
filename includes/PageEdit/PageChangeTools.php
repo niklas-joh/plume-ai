@@ -21,21 +21,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * here, by what the page is built with, and never by a model. Nothing here saves a page or
  * publishes a change.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageChangeTools {
 
 	/**
 	 * Name of the tool that reads a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const READ = 'get_page_parts';
 
 	/**
 	 * Name of the tool that takes changes, which chat's own request answers with too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PROPOSE = 'propose_page_changes';
 
@@ -43,7 +43,7 @@ final class PageChangeTools {
 	 * A page or post as numbered parts, with the version they were read at and, for a page,
 	 * the shape its changes take.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array{post_id?: int} $args Arguments of the call.
 	 * @return array<string, mixed>
 	 */
@@ -59,7 +59,7 @@ final class PageChangeTools {
 	/**
 	 * Check a list of changes and hold it for the person to look at.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $args `post_id`, the `version` reading the page gave, and the changes.
 	 * @return array<string, mixed>
 	 */
@@ -80,7 +80,7 @@ final class PageChangeTools {
 	/**
 	 * Whether the post is a page made with Elementor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post.
 	 * @return bool
 	 */
@@ -93,7 +93,7 @@ final class PageChangeTools {
 	/**
 	 * A result as a tool gives it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int             $post_id Post.
 	 * @param array|\WP_Error $result  What was read or held, or why not.
 	 * @return array<string, mixed>

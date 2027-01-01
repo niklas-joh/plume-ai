@@ -65,7 +65,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * left out, and `url` must be a Plume screen of this site. A tool that answers so must have changed
  * nothing.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Content {
 
@@ -112,7 +112,7 @@ final class Content {
 	 * What the person typed in the chat turn now running, for a chat tool to check that words it
 	 * is about to use came from the person and not from the site or the AI.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string '' outside a chat turn.
 	 */
 	public static function request(): string {
@@ -122,7 +122,7 @@ final class Content {
 	/**
 	 * Why this person cannot change something now. Changes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int|string|null $item A post ID, SITE_TITLE, TAGLINE or WIDGETS. Null asks only whether this
 	 *                              person may change words on this site at all.
 	 * @return array{code: string, message: string, builder?: string}|null Null when they can.
@@ -162,7 +162,7 @@ final class Content {
 	 * A post's words as they are stored. Reads and changes nothing, and answers for page builder pages
 	 * and while changes are switched off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post, page, synced pattern, menu, template or template part.
 	 * @return array{id: int, type: string, status: string, title: string, content: string, excerpt: string, hash: string}|array{code: string, message: string}
 	 */
@@ -186,7 +186,7 @@ final class Content {
 	/**
 	 * The `hash` of state() for some words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $title   Title.
 	 * @param string $content Content.
 	 * @param string $excerpt Excerpt.
@@ -200,7 +200,7 @@ final class Content {
 	 * Save new words over a post, keeping its address, status and date. A revision is kept where the
 	 * post type has them. Saving the earlier words puts it back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $post_id Post.
 	 * @param array<string, string> $fields  `title`, `content` and `excerpt`, as stored. Any may be left out.
 	 * @param string                $seen    The `hash` from state(): the words the new ones were made from.
@@ -245,7 +245,7 @@ final class Content {
 	/**
 	 * A post's SEO title and description, from whichever SEO plugin prints them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post.
 	 * @return array{meta_title: string, og_description: string}|array{code: string, message: string} Each
 	 *         is '' where nothing was saved for it.
@@ -269,7 +269,7 @@ final class Content {
 	 * that was given that way may be saved as '' again, which takes away that text and nothing else.
 	 * A text anyone else saved cannot be emptied.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $post_id Post.
 	 * @param array<string, string> $values  `meta_title` and/or `og_description`, plain text.
 	 * @param array<string, string> $seen    The same fields as seo() gave them.
@@ -370,7 +370,7 @@ final class Content {
 	/**
 	 * What a screen needs to know before it offers SEO descriptions. Asks nobody and changes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{printed: bool, off: string, credits: int} `printed`: a saved description reaches the
 	 *         page. `off`: '' when one may be saved, 'seo' when the SEO feature is off, 'writes' when
 	 *         changes or SEO details are switched off. `credits`: what write_description() takes.
@@ -400,7 +400,7 @@ final class Content {
 	 * Whether there is an AI to write a description with. A connected AI may be asked whether it
 	 * is ready, so this is for a screen as it loads, not for a poll or a background step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function write_ready(): bool {
@@ -416,7 +416,7 @@ final class Content {
 	 * uses the person's connected AI. Refused, before anything is spent, wherever save_seo() would
 	 * refuse to save it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post.
 	 * @return array{text: string}|array{code: string, message: string}
 	 */
@@ -450,7 +450,7 @@ final class Content {
 	/**
 	 * Ask the AI one question about the site's words and get one structured answer. Billed as chat.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $question As for Pages::ask().
 	 * @return array{answer: mixed, credits: int}|array{code: string, message: string, credits?: int} Codes
 	 *         as refusal() and Pages::ask().
@@ -481,7 +481,7 @@ final class Content {
 	 * in a transient for example, could still keep the new words. Check your own nonce first, in a
 	 * `parse_request` handler.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP   $request The request.
 	 * @param array $changes {
 	 *     What to show.

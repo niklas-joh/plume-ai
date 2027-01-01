@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Each has the words sent to the AI, its two fonts, and what is needed to draw an example of it on
  * the designer's sample page. The example's values are never saved into a page.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DesignFeels {
 
 	/**
 	 * The look that leaves the character to the layout, in the theme's own style.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const THEME = 'theme';
 
@@ -42,7 +42,7 @@ final class DesignFeels {
 	 * tone in the order plain, soft, strong and accent, the two font files with the heading's weight,
 	 * and CSS with `%%SCOPE%%` where the page's content is named.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, array{name: string, text: string, fonts: string[], sample: array<string, mixed>}>
 	 */
 	public static function all(): array {
@@ -143,7 +143,7 @@ final class DesignFeels {
 	/**
 	 * The looks that can be asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	public static function ids(): array {
@@ -153,7 +153,7 @@ final class DesignFeels {
 	/**
 	 * Each look's ID and name, for a list to pick from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<int, array{feel: string, name: string, picture: string}>
 	 */
 	public static function choices(): array {
@@ -172,7 +172,7 @@ final class DesignFeels {
 	/**
 	 * A look's fonts by the place they go.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id One of ids().
 	 * @return array{heading: string, body: string}|array{} None for the theme's own look.
 	 */
@@ -185,7 +185,7 @@ final class DesignFeels {
 	/**
 	 * The colours of a look's example, in the shape the section kits draw with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{0: string, 1: string}> $colours Background and words by tone, as in all().
 	 * @return array<string, array<string, array>>
 	 */
@@ -213,7 +213,7 @@ final class DesignFeels {
 	/**
 	 * The styling of a look's example, for the sample page only.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id          One of ids(), not the theme's own.
 	 * @param bool   $own_colours Whether the theme's colours stay.
 	 * @param bool   $own_fonts   Whether the theme's fonts stay.

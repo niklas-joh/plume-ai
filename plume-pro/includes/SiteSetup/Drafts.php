@@ -23,14 +23,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * before the next is made. A press that stopped halfway can be made again. A draft the person has
  * changed is left as it is.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Drafts {
 
 	/**
 	 * Make or redraw the drafts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $version Version of the set-up the person saw.
 	 * @return array{refusal: array{code: string, message: string, url: string}|null}|WP_Error `refusal` says
 	 *         why a page could not be made or drawn. A WP_Error means nothing was tried.
@@ -75,7 +75,7 @@ final class Drafts {
 	 * and not once publishing has begun, when no draft can be made again. A page to be written
 	 * again counts as thrown away once it is no longer published without a password.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @param array<string, mixed> $page  Page of the set-up.
 	 * @return bool
@@ -94,7 +94,7 @@ final class Drafts {
 	/**
 	 * Whether a page is to be part of the site: ticked, and its draft not thrown away.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @param array<string, mixed> $page  Page of the set-up.
 	 * @return bool
@@ -106,7 +106,7 @@ final class Drafts {
 	/**
 	 * Whether a page of the set-up is a new version of a page that exists.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up, or of the put back record.
 	 * @return bool
 	 */
@@ -117,7 +117,7 @@ final class Drafts {
 	/**
 	 * The page WordPress has for a page of the set-up: its draft, or the page it writes again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up.
 	 * @return \WP_Post|null Null when there is none, or it was deleted or binned.
 	 */
@@ -128,7 +128,7 @@ final class Drafts {
 	/**
 	 * A page's title: the one WordPress has, once it has a draft, as somebody may have renamed it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up.
 	 * @return string Plain text.
 	 */
@@ -142,7 +142,7 @@ final class Drafts {
 	/**
 	 * The pages that get a draft and can be published: ticked and written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return string[] Names in the order of the site.
 	 */
@@ -155,7 +155,7 @@ final class Drafts {
 	/**
 	 * What the drafts are drawn from, to tell whether they are behind the person's choices.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return string
 	 */
@@ -175,7 +175,7 @@ final class Drafts {
 	/**
 	 * The design the drafts are drawn in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return string An ID from Pages::designs().
 	 */
@@ -186,7 +186,7 @@ final class Drafts {
 	/**
 	 * Whether a page's draft is there and can still be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up.
 	 * @return \WP_Post|null Null when it has none, or it was deleted or binned.
 	 */
@@ -251,7 +251,7 @@ final class Drafts {
 	 * Move the drafts that are still as Plume built them to the bin. Nothing is deleted for good,
 	 * so where the bin is switched off they stay.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $pages Pages, each with `post_id`, `hash` and `title`.
 	 * @return array{trashed: array<int, string>, kept: array<int, string>} Page ID => title.
 	 */
@@ -279,7 +279,7 @@ final class Drafts {
 	/**
 	 * A page of the set-up with no draft any more.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up.
 	 * @return array<string, mixed>
 	 */
@@ -298,7 +298,7 @@ final class Drafts {
 	/**
 	 * Note where every page is now. Somebody may have changed an address since it was held.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @param string[]             $names Pages, each with a draft or a page to write again.
 	 * @return array<string, string> Name => path.
@@ -321,7 +321,7 @@ final class Drafts {
 	 * Point one page's links at pages whose address has changed since they were written. Until that
 	 * has worked, the page keeps the addresses it was written with, so the next press tries again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>  $setup Set-up, saved when the page is done.
 	 * @param string                $name  Page.
 	 * @param array<string, string> $paths Name => path, from paths().
@@ -414,7 +414,7 @@ final class Drafts {
 	/**
 	 * A refusal that says which page it is about.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $refusal From Pages.
 	 * @param string               $title   Page title.
 	 * @return array<string, mixed>

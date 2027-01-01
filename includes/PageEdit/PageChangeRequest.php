@@ -43,21 +43,21 @@ use Plume\Tools\ToolRegistry;
  * never names the page, and it is given no picture address. A block it cannot touch at all
  * is shown to it without its words.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageChangeRequest {
 
 	/**
 	 * Most characters of title, excerpt, request and page taken in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_PAGE_LENGTH = 500000;
 
 	/**
 	 * Most characters of parts the model is given in one go.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_PARTS_LENGTH = 20000;
 
@@ -65,14 +65,14 @@ final class PageChangeRequest {
 	 * Most tokens of one answer. It is a ceiling: a connected model's thinking counts against it too,
 	 * and a whole new section has to fit after that. The managed service applies its own lower limit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_TOKENS = 8192;
 
 	/**
 	 * Most characters of the title and of the excerpt the model is shown, which are only context.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_TITLE_LENGTH   = 200;
 	private const MAX_EXCERPT_LENGTH = 1000;
@@ -80,28 +80,28 @@ final class PageChangeRequest {
 	/**
 	 * Longest picture title or description passed on, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_PICTURE_WORDS = 120;
 
 	/**
 	 * How long a request may hold the person's place, so that one cut off does not block the next for good.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const LOCK_SECONDS = 300;
 
 	/**
 	 * The tool that looks up pictures in the Media Library.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PICTURES = 'find_pictures';
 
 	/**
 	 * Take the page rules and the choice of provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param PageEditor      $editor  Page rules.
 	 * @param ProviderFactory $factory Provider factory.
 	 * @param string          $tier    Current site tier slug.
@@ -111,7 +111,7 @@ final class PageChangeRequest {
 	/**
 	 * The refusal while changing a page by asking is switched off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	public static function switched_off(): \WP_Error {
@@ -121,7 +121,7 @@ final class PageChangeRequest {
 	/**
 	 * One for the person signed in, with the site's own settings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return self
 	 */
 	public static function for_current_user(): self {
@@ -134,7 +134,7 @@ final class PageChangeRequest {
 	 * Every refusal comes before anything is sent to the model. Section numbers count the
 	 * top-level blocks from 0, in the order sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page open in the editor.
 	 * @param array $input   {
 	 *     What the browser sent.
@@ -218,7 +218,7 @@ final class PageChangeRequest {
 	 * Work out a change to the saved page without showing or saving it, for a request made
 	 * from chat. It is applied later, in the editor, by apply_kept().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int        $post_id  Page.
 	 * @param string     $request  What the person asked for.
 	 * @param array      $history  Earlier exchanges, each with `asked` and `answered`.
@@ -278,7 +278,7 @@ final class PageChangeRequest {
 	 * A change of words only, made without asking a model: each piece of text is swapped on
 	 * the saved page. It is applied later, in the editor, by apply_kept().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int        $post_id Page.
 	 * @param array      $words   Pairs of `find` and `replace`.
 	 * @param array|null $waiting As for propose_saved().
@@ -311,7 +311,7 @@ final class PageChangeRequest {
 	/**
 	 * Whether a swap takes the page's title out of its words, on a page whose theme shows that title too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post  Page.
 	 * @param array    $words Pairs of `find` and `replace`.
 	 * @return bool
@@ -329,7 +329,7 @@ final class PageChangeRequest {
 	/**
 	 * The saved page or post as numbered parts. Writes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page or post.
 	 * @return array<string, mixed>|\WP_Error `title`, `excerpt`, `version`, `parts`, any `contact_forms`,
 	 *         and for a page `changes_format`.
@@ -354,7 +354,7 @@ final class PageChangeRequest {
 	 *
 	 * Pages only: a post is changed in the chat beside it, and nothing can show a kept change to one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Page.
 	 * @param string $version As read_saved() gave it.
 	 * @param array  $input   `changes`, and optionally `answer` and `to_check`, shaped as `changes_format`.
@@ -390,7 +390,7 @@ final class PageChangeRequest {
 	/**
 	 * The number of changed top-level sections.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array|null $sections As PageChanges gives them: each with 'from' and 'markup'.
 	 * @return int
 	 */
@@ -401,7 +401,7 @@ final class PageChangeRequest {
 	/**
 	 * Keep a checked change to a saved page, to be applied in the editor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page.
 	 * @param array $result  As propose_saved() gives it.
 	 * @return string Its ID.
@@ -428,7 +428,7 @@ final class PageChangeRequest {
 	/**
 	 * What a kept change would make of the saved page, for showing it. Writes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page.
 	 * @param array $kept    As for apply_kept().
 	 * @return array<string, mixed>|\WP_Error With `content` and `sections` as PageChanges::apply() gives them.
@@ -450,7 +450,7 @@ final class PageChangeRequest {
 	 * Apply a kept change to the saved page and save it, for a change the person has been
 	 * shown beside the chat. A revision is kept, and the status and date stay as they are.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Page.
 	 * @param string $id      The kept change.
 	 * @return array<string, mixed>|\WP_Error `state`, `draft`, `view_url`, `edit_url` and `to_check`.
@@ -511,7 +511,7 @@ final class PageChangeRequest {
 	/**
 	 * The refusal for a change that is no longer kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	public static function gone(): \WP_Error {
@@ -521,7 +521,7 @@ final class PageChangeRequest {
 	/**
 	 * The saved page, read into its parts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $post_id     Page.
 	 * @param bool $allow_posts Whether a post is taken too.
 	 * @return array{post: \WP_Post, input: array<string, mixed>, prepared: array<string, mixed>}|\WP_Error
@@ -541,7 +541,7 @@ final class PageChangeRequest {
 	/**
 	 * A list of changes checked against the saved page, ready to keep.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $input    The changes.
 	 * @param array $prepared From prepare().
 	 * @return array<string, mixed>|\WP_Error
@@ -559,7 +559,7 @@ final class PageChangeRequest {
 	/**
 	 * Whether a kept change was worked out on the page as it is saved now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page.
 	 * @param array $kept    As for apply_kept().
 	 * @return bool
@@ -576,7 +576,7 @@ final class PageChangeRequest {
 	 * Only when both the saved page and the editor still hold exactly the parts the change
 	 * was worked out on, so that its part numbers still mean the same words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page.
 	 * @param array $input   `sections`, `locked`, `title` and `excerpt`, as for run().
 	 * @param array $kept    What was kept: `list`, `shape` and `to_check`.
@@ -605,7 +605,7 @@ final class PageChangeRequest {
 	/**
 	 * A kept change built again on the page as given, with a copy of the page kept first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post  Page.
 	 * @param array    $input `sections`, `locked`, `title` and `excerpt`, as for run().
 	 * @param array    $kept  What was kept.
@@ -647,7 +647,7 @@ final class PageChangeRequest {
 	/**
 	 * Note what an applied change added to the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id  Page.
 	 * @param array $worked   From worked_out().
 	 * @param array $to_check Details still to fill in.
@@ -661,7 +661,7 @@ final class PageChangeRequest {
 	/**
 	 * The refusal for a page that has changed since a change to it was worked out.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	private static function moved_on(): \WP_Error {
@@ -671,7 +671,7 @@ final class PageChangeRequest {
 	/**
 	 * The refusal for a change that saving from the chat would not keep as it is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	private static function would_alter_here(): \WP_Error {
@@ -682,7 +682,7 @@ final class PageChangeRequest {
 	 * Keep what new sections were drawn from with a page Plume made, so that they can take
 	 * another design like the rest of it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                   $post_id  Page.
 	 * @param array<string, string> $design   The design they were drawn in.
 	 * @param array<int, mixed>     $sections Sections as drawn.
@@ -698,7 +698,7 @@ final class PageChangeRequest {
 	 * Note new details to fill in with those the page already has, so that they are still
 	 * listed when the editor is opened again. A detail only shows while the page holds it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                                            $post_id  Page.
 	 * @param array<int, array{label: string, text: string}> $to_check The new details.
 	 * @return void
@@ -725,7 +725,7 @@ final class PageChangeRequest {
 	 * too long, which the change itself then says. A page is never rewritten, so whatever is
 	 * in the way of changing one is left to the change itself to say.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $post_id  Post or page open in the editor.
 	 * @param bool $selected Whether one part of it is picked, which is all that is then sent in full.
 	 * @return bool
@@ -764,7 +764,7 @@ final class PageChangeRequest {
 	/**
 	 * The page, when it may be changed by asking.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $post_id     Page.
 	 * @param bool $allow_posts Whether a post is taken too.
 	 * @return \WP_Post|\WP_Error
@@ -776,7 +776,7 @@ final class PageChangeRequest {
 	/**
 	 * The saved page as the editor would send it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return array<string, mixed>|\WP_Error
 	 */
@@ -801,7 +801,7 @@ final class PageChangeRequest {
 	/**
 	 * Read what was sent into the parts of the page, or say why it cannot be worked on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post  Page.
 	 * @param array    $input As for run().
 	 * @return array{parts: array, page: array<string, mixed>, count: int}|\WP_Error
@@ -873,7 +873,7 @@ final class PageChangeRequest {
 	/**
 	 * What the model is told, when it is short enough to send.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $prepared From prepare().
 	 * @param array $input    As for run().
 	 * @return array<string, mixed>|\WP_Error
@@ -898,7 +898,7 @@ final class PageChangeRequest {
 	/**
 	 * What the page held, part by part.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $prepared From prepare().
 	 * @return array{sections: int, parts: array}
 	 */
@@ -950,7 +950,7 @@ final class PageChangeRequest {
 	/**
 	 * Run one request for this person at a time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param callable $work The request.
 	 * @param string   $name Which lock. The current person's own when empty.
 	 * @return array<string, mixed>|\WP_Error
@@ -973,7 +973,7 @@ final class PageChangeRequest {
 	 * it in Plume, and another AI app suggesting or adjusting it. So two presses save once,
 	 * and an approval and an adjustment cannot cross.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param callable $work The request, giving an array or a WP_Error.
 	 * @return array<string, mixed>|\WP_Error
 	 */
@@ -992,7 +992,7 @@ final class PageChangeRequest {
 	/**
 	 * Make the next read see what another request has changed since this one last read it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function read_afresh(): void {
@@ -1004,7 +1004,7 @@ final class PageChangeRequest {
 	/**
 	 * Ask the model, run its picture look-up, and check what it proposes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array  $choice   Provider, slug and model.
 	 * @param array  $data     What the model is told about the page.
 	 * @param string $request  What the person asks for.
@@ -1046,7 +1046,7 @@ final class PageChangeRequest {
 	/**
 	 * What a proposed list of changes does to the page, or why it cannot be taken.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $input   The tool's arguments.
 	 * @param array $page    Content and limits of the page.
 	 * @param int   $credits Credits used so far.
@@ -1110,7 +1110,7 @@ final class PageChangeRequest {
 	/**
 	 * The answer when nothing on the page changes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $answer  What the model said.
 	 * @param int    $credits Credits used.
 	 * @param bool   $post    Whether it is a post.
@@ -1139,7 +1139,7 @@ final class PageChangeRequest {
 	/**
 	 * The model's words as plain text, no longer than the next request can hand back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text Text.
 	 * @return string
 	 */
@@ -1150,7 +1150,7 @@ final class PageChangeRequest {
 	/**
 	 * The number of the section each part sits in, counting from 0.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $parts Parts from PageParts.
 	 * @return array<int, int> Part number => section.
 	 */
@@ -1170,7 +1170,7 @@ final class PageChangeRequest {
 	 *
 	 * With one section picked, the others are only named, so that it can be moved among them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $parts Parts from PageParts.
 	 * @param array $page  Content and limits of the page.
 	 * @param array $input What the browser sent.
@@ -1246,7 +1246,7 @@ final class PageChangeRequest {
 	/**
 	 * Matching pictures, without their file names.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $input The tool's arguments.
 	 * @return array<string, mixed>
 	 */
@@ -1267,7 +1267,7 @@ final class PageChangeRequest {
 	/**
 	 * The fixed instructions.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param bool $sections Whether sections can be added and swapped.
 	 * @param bool $proposed Whether the person reads the reply before anything is changed.
 	 * @param bool $post     Whether it is a post, which takes plain writing.
@@ -1321,7 +1321,7 @@ final class PageChangeRequest {
 	/**
 	 * The two tools.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param bool $may_look Whether the person may use the Media Library.
 	 * @param bool $sections Whether sections can be added and swapped.
 	 * @param bool $post     Whether plain writing can be added.
@@ -1418,7 +1418,7 @@ final class PageChangeRequest {
 	/**
 	 * The tool that looks up pictures.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed>
 	 */
 	public static function picture_tool(): array {
@@ -1442,7 +1442,7 @@ final class PageChangeRequest {
 	/**
 	 * The refusal for markup that cannot be read into blocks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	private static function broken(): \WP_Error {
@@ -1452,7 +1452,7 @@ final class PageChangeRequest {
 	/**
 	 * The refusal when the page as it is cannot be kept first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	private static function no_copy(): \WP_Error {
@@ -1462,7 +1462,7 @@ final class PageChangeRequest {
 	/**
 	 * Build a refusal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $code    Stable code.
 	 * @param string $message Message for the person.
 	 * @param int    $status  HTTP status.

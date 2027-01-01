@@ -64,7 +64,7 @@ final class PrivacyPolicy {
 	 * @since 2.7.0 Names chat through the AI provider connected in WordPress, and the
 	 *                     picture sent there for alt text. A saved key no longer keeps content off
 	 *                     the managed service once the site has switched to Plume credits.
-	 * @since NEXT_VERSION Says what asking for a change to a page or a post sends, a picture made with Plume credits,
+	 * @since 2.8.0 Says what asking for a change to a page or a post sends, a picture made with Plume credits,
 	 *                     removing a photo's background, fonts downloaded for a designed page, and a page
 	 *                     opened on another website.
 	 * @return string Paragraphs separated by blank lines.

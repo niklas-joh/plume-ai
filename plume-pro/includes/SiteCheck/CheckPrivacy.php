@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A check keeps who started it, who made each change and who switched the month on, so all three are
  * exported and erased with them.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class CheckPrivacy {
 
@@ -26,7 +26,7 @@ final class CheckPrivacy {
 	/**
 	 * Hook the exporter, the eraser and user deletion.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function register(): void {
 		\add_filter( 'wp_privacy_personal_data_exporters', [ self::class, 'add_exporter' ] );
@@ -37,7 +37,7 @@ final class CheckPrivacy {
 	/**
 	 * Add the exporter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param mixed $exporters Exporters so far.
 	 */
@@ -54,7 +54,7 @@ final class CheckPrivacy {
 	/**
 	 * Add the eraser.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param mixed $erasers Erasers so far.
 	 */
@@ -71,7 +71,7 @@ final class CheckPrivacy {
 	/**
 	 * When this person made changes from a check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $email Their email address.
 	 * @return array{data: array<int,array<string,mixed>>, done: bool}
@@ -143,7 +143,7 @@ final class CheckPrivacy {
 	/**
 	 * Take this person's name off the check. The changes stay, so they can still be put back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $email Their email address.
 	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}
@@ -162,7 +162,7 @@ final class CheckPrivacy {
 	/**
 	 * Forget a deleted user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param mixed $user_id The user.
 	 */

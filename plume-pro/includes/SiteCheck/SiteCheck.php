@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Who may run the check, whether it is on, and the ways into it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SiteCheck {
 
@@ -41,7 +41,7 @@ final class SiteCheck {
 	/**
 	 * Hook the screen, its routes and the background steps.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function register(): void {
 		RunEngine::add_handler( CheckRun::SKILL, new CheckRun() );
@@ -53,7 +53,7 @@ final class SiteCheck {
 	/**
 	 * Start a check, one at a time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param int  $user_id Who it runs as.
 	 * @param bool $monthly Whether it is the month's own run, which tells what is new.
@@ -97,7 +97,7 @@ final class SiteCheck {
 	/**
 	 * Ask something else whether there is a licence, for tests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param callable|null $check The check, or null for the real one.
 	 */
@@ -108,13 +108,13 @@ final class SiteCheck {
 	/**
 	 * Whether the check is on. It is unless a site switches it off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function enabled(): bool {
 		/**
 		 * Switches the site check off. Changes already made can still be put back.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 *
 		 * @param bool $enabled Default true.
 		 */
@@ -124,7 +124,7 @@ final class SiteCheck {
 	/**
 	 * Whether the site has a licence.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function licensed(): bool {
 		return null !== self::$licence_check ? (bool) ( self::$licence_check )() : PlanMyWeek::has_licence();
@@ -134,7 +134,7 @@ final class SiteCheck {
 	 * Whether this person may use the check: somebody who edits and publishes other people's posts and
 	 * pages, and who the site lets use Plume. Each item is checked again on its own.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function may_use(): bool {
 		if ( ! \current_user_can( 'edit_others_posts' ) || ! \current_user_can( 'publish_posts' )
@@ -149,7 +149,7 @@ final class SiteCheck {
 	/**
 	 * Why nothing new can be done now, or null. Putting back and leaving stay open.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array{code: string, message: string, url: string}|null
 	 */
@@ -175,7 +175,7 @@ final class SiteCheck {
 	/**
 	 * Why nothing can be changed here although a check can still be run, or null.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array{code: string, message: string, url: string}|null
 	 */
@@ -195,7 +195,7 @@ final class SiteCheck {
 	/**
 	 * Whether a saved search description would be printed, and what writing one costs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array{printed: bool, off: string, credits: int}
 	 */
@@ -206,7 +206,7 @@ final class SiteCheck {
 	/**
 	 * The screen's address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function url(): string {
 		return \admin_url( 'admin.php?page=' . SiteCheckPage::SLUG );
@@ -215,7 +215,7 @@ final class SiteCheck {
 	/**
 	 * The row on the chat home.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array<int,array{list: string, label: string, url: string}>
 	 */

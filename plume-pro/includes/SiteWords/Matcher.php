@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A hit is `['at' => int, 'length' => int, 'new' => string, 'what' => string]` in bytes of the text
  * given. `what` is `line`, `street`, `postcode`, `town`, `phone` or `email`.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Matcher {
 
@@ -71,7 +71,7 @@ final class Matcher {
 	/**
 	 * For one kind of detail.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $kind One of Fact::KINDS.
 	 * @param string $from The old detail.
 	 * @param string $to   The new one.
@@ -86,7 +86,7 @@ final class Matcher {
 	/**
 	 * The kind of detail looked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public function kind(): string {
@@ -96,7 +96,7 @@ final class Matcher {
 	/**
 	 * Every hit in a piece of readable text, in order, none over another.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $text Text with its entities decoded.
 	 * @return array<int, array{at: int, length: int, new: string, what: string}>
 	 */
@@ -114,7 +114,7 @@ final class Matcher {
 	/**
 	 * Whether a link leads to a map or directions for the old address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $url Link or frame address, entities decoded.
 	 * @return bool
 	 */

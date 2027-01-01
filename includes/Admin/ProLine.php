@@ -16,14 +16,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * A line is for somebody who may manage the site, without Plume Pro, until they close it for good.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ProLine {
 
 	/**
 	 * Where a line leads.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $closed_meta User meta saying that this person has closed this line.
 	 * @return string '' when the line is not shown.
 	 */
@@ -38,7 +38,7 @@ final class ProLine {
 	/**
 	 * Close a line for this person, for good.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $closed_meta The line's user meta.
 	 * @return \WP_REST_Response
 	 */

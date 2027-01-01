@@ -145,11 +145,11 @@ class SettingsRestController {
 	 *                     includes modules enabled by default.
 	 * @since 2.4.0 Adds `api_key_sources` ('env', 'stored' or '' per provider).
 	 * @since 2.7.0 A key a choice of connection set aside still reads as set.
-	 * @since NEXT_VERSION Adds `who_can_use`, `other_ai_apps`, `other_ai_apps_server`, `other_ai_apps_list` and `other_ai_apps_allowed`.
+	 * @since 2.8.0 Adds `who_can_use`, `other_ai_apps`, `other_ai_apps_server`, `other_ai_apps_list` and `other_ai_apps_allowed`.
 	 * @since 2.4.0 Adds `image_route` (`automatic`, `show`, `url`), which says whether
 	 *                     to offer Automatic as the image provider and a link to WordPress's
 	 *                     Connectors screen.
-	 * @since NEXT_VERSION `image_route` is (`show`, `url`), and `image_provider` is '' when
+	 * @since 2.8.0 `image_route` is (`show`, `url`), and `image_provider` is '' when
 	 *                     nothing is chosen.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response

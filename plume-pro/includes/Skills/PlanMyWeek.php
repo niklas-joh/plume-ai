@@ -147,21 +147,21 @@ final class PlanMyWeek implements StepHandler {
 	 * Stored on a run a person started that may wait for batch results. A person's own run goes ahead with the
 	 * weekly plan off or paused, and is not retried.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const STARTED_BY_HAND = 'manual';
 
 	/**
 	 * Stored on a run a person started that must ask for every answer straight away.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const STARTED_NOW = 'manual_now';
 
 	/**
 	 * Stored on the one retry of a scheduled run, so the retry is not retried. It counts as a scheduled run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const STARTED_AS_RETRY = 'retry';
 
@@ -575,7 +575,7 @@ final class PlanMyWeek implements StepHandler {
 	 * Switch the weekly plan off and leave a warning on the Plan my week page, which a person has to have seen
 	 * before they plan again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	private static function stop_for_charge(): void {
@@ -664,7 +664,7 @@ final class PlanMyWeek implements StepHandler {
 	 *
 	 * A run asks is_planning() instead, because here it would find itself.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function is_under_way(): bool {
@@ -741,7 +741,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Whether this site's Plume Pro licence is paid and active, read from the site itself.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function has_licence(): bool {

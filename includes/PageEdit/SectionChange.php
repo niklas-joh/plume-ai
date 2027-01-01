@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Read from the page by Plume, so that nothing about a new section's place rests on the model.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SectionChange {
 
@@ -26,7 +26,7 @@ final class SectionChange {
 	 * Blocks a section may hold and still be swapped, because a new section can carry what they
 	 * hold. Anything else, such as a video, an embed, a file or a form, would be lost unnoticed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const SWAPPABLE = [
 		'group',
@@ -53,21 +53,21 @@ final class SectionChange {
 	/**
 	 * Most lost figures and addresses listed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_GONE = 10;
 
 	/**
 	 * Contrast with the page below which a background cannot be told from it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const SAME_AS_PAGE = 1.03;
 
 	/**
 	 * Whether everything in a section can be read, and carried into another layout.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $section The section's part, from PageParts.
 	 * @param array $parts   All parts, keyed by number in document order.
 	 * @return bool
@@ -97,7 +97,7 @@ final class SectionChange {
 	 * A background that is none of the tones, such as a theme's see-through grey on a page
 	 * made by hand, counts as the tone it looks like.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $node     Top-level block from BlockTree.
 	 * @param array $surfaces ThemeColours::surfaces().
 	 * @return string|null Null for a picture behind words, a gradient or a colour that looks like neither page nor tint.
@@ -141,7 +141,7 @@ final class SectionChange {
 	 * A plain or soft section takes the other of the two when that one matches neither
 	 * neighbour. The model is asked to do this, and does not always.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array       $section The section the model described.
 	 * @param string|null $before  Tone above it, from tone().
 	 * @param string|null $after   Tone below it, from tone().
@@ -165,7 +165,7 @@ final class SectionChange {
 	/**
 	 * Whether a block, or one inside it, is the page's main heading.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $node Block from BlockTree.
 	 * @return bool
 	 */
@@ -187,7 +187,7 @@ final class SectionChange {
 	 *
 	 * Numbers next to each other are read as one, so that a telephone number stays whole.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string   $before    Words of the old section.
 	 * @param string   $after     Words of the new one.
 	 * @param string[] $addresses Link and picture addresses of the new one, for a number or email behind a link.

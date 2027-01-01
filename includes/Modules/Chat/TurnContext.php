@@ -27,7 +27,7 @@ final class TurnContext {
 	 *
 	 * @since 2.4.0
 	 * @since 2.5.0 Carries the plan intent.
-	 * @since NEXT_VERSION Carries the waiting draft, the day asked for on the Calendar and the post in context.
+	 * @since 2.8.0 Carries the waiting draft, the day asked for on the Calendar and the post in context.
 	 * @param int                                              $conv_id         Conversation ID.
 	 * @param int                                              $user_id         Current user.
 	 * @param int                                              $user_message_id Stored user message.

@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * "only the card may call this" can be proved, so the code ties a press to what was shown, and
  * the person's choice of app is what trusts it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class OutsideCard {
 
@@ -37,14 +37,14 @@ final class OutsideCard {
 	 * The card's address. Apps keep the page, so a change the old one cannot follow takes a new
 	 * number here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const URI = 'ui://plume/review-1';
 
 	/**
 	 * Meta key of the chat line that says a suggestion was approved or discarded on the card.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const META_KEY = 'outside_card';
 
@@ -62,7 +62,7 @@ final class OutsideCard {
 	/**
 	 * Whether the card has been built.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function built(): bool {
@@ -72,7 +72,7 @@ final class OutsideCard {
 	/**
 	 * Note what the app making a call can do.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param object|null $context The MCP plugin's context of the call.
 	 * @return void
 	 */
@@ -90,7 +90,7 @@ final class OutsideCard {
 	/**
 	 * Whether the app making this call will show a card the person can approve on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function offered(): bool {
@@ -100,7 +100,7 @@ final class OutsideCard {
 	/**
 	 * The card's page, for the MCP plugin.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<int, object>
 	 */
 	public static function resources(): array {
@@ -129,7 +129,7 @@ final class OutsideCard {
 	/**
 	 * The two tools the card calls.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<int, object>
 	 */
 	public static function tools(): array {
@@ -186,7 +186,7 @@ final class OutsideCard {
 	/**
 	 * What the card shows now. An allowed app also gets a code for one press.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $args `suggestion` and `version`.
 	 * @return array<string, mixed>|\WP_Error `status` is `waiting`, `review` (it can only be
 	 *                                        approved in Plume), `approved`, `discarded`,
@@ -268,7 +268,7 @@ final class OutsideCard {
 	/**
 	 * Approve or discard what the card showed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $args `suggestion`, `version`, `code` and `decision`.
 	 * @return array<string, mixed>|\WP_Error `status` is `approved`, `discarded`, or `refused`
 	 *                                        with nothing changed.
@@ -320,7 +320,7 @@ final class OutsideCard {
 	/**
 	 * What the person pressed on the card for the newest version of a suggestion.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $found As OutsideSuggestion::find() gave it.
 	 * @return string `approved`, `discarded` or '' for nothing.
 	 */

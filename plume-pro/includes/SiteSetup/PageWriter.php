@@ -29,49 +29,49 @@ if ( ! defined( 'ABSPATH' ) ) {
  * that could not be written, whether it was refused, met a fault or its request was killed. Nothing
  * is then written without another press.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageWriter {
 
 	/**
 	 * The action that carries on writing. Its one argument is the set-up's ID.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const HOOK = 'plume_pro_site_setup_write';
 
 	/**
 	 * Credits a page usually takes: the low and the high end of the estimate.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CREDITS_LOW = 4;
 
 	/**
 	 * The high end of a page's estimate. Higher when the AI needs a second try.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CREDITS_HIGH = 8;
 
 	/**
 	 * The low end of the estimate for a new version of a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const VERSION_LOW = 6;
 
 	/**
 	 * Credits planning the site usually takes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CREDITS_PLAN = 2;
 
 	/**
 	 * Seconds before writing carries on without the screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const DELAY = 180;
 
@@ -90,7 +90,7 @@ final class PageWriter {
 	 *
 	 * The caller has checked that the set-up is the signed-in person's.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $setup_id  Set-up.
 	 * @param string $name      Page name.
 	 * @param bool   $again     Write a page that is written already.
@@ -195,7 +195,7 @@ final class PageWriter {
 	 * Stop writing: forget which pages were asked for and remove the waiting action. A page being
 	 * written now is still kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $setup_id Set-up. Not to be called inside the lock, which it waits for.
 	 * @return void
 	 */
@@ -210,7 +210,7 @@ final class PageWriter {
 	 * has lost a right, the licence has ended, no page can be written or the credits are used up.
 	 * What was asked for is then forgotten.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $setup_id Set-up the action was booked for.
 	 * @return void
 	 */
@@ -260,7 +260,7 @@ final class PageWriter {
 	/**
 	 * Have writing carry on in a few minutes, in place of any action already waiting.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $setup_id Set-up.
 	 * @return void
 	 */
@@ -276,7 +276,7 @@ final class PageWriter {
 	/**
 	 * Remove the waiting action.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function cancel(): void {
@@ -288,7 +288,7 @@ final class PageWriter {
 	/**
 	 * The pages writing has still to do by itself, in the order of the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return string[] Names asked for, still ticked, not written and not changed by hand.
 	 */
@@ -308,7 +308,7 @@ final class PageWriter {
 	 *
 	 * That includes a page whose second writing was cut off: it still holds the first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up.
 	 * @return bool
 	 */
@@ -321,7 +321,7 @@ final class PageWriter {
 	 * What tells one writing of a new version from the next: the hash of what it was drawn as, or,
 	 * while it has not been drawn, one of its words. The first is what publishing compares.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up that is written again.
 	 * @return string '' while it has no words.
 	 */
@@ -332,7 +332,7 @@ final class PageWriter {
 	/**
 	 * A page with a typed detail put where its new version misses it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page   Page of the set-up.
 	 * @param string               $label  The missing detail's label.
 	 * @param string               $words  What the person typed, one plain line.
@@ -375,7 +375,7 @@ final class PageWriter {
 	/**
 	 * What writing a new version of a page usually costs, from the bytes of its words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return array{low: int, high: int}
 	 */
@@ -395,7 +395,7 @@ final class PageWriter {
 	/**
 	 * The pages being written now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return string[] Names with a live claim.
 	 */
@@ -406,7 +406,7 @@ final class PageWriter {
 	/**
 	 * Whether the person has made the page's draft their own, so that it is not written over.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $page Page of the set-up.
 	 * @return bool
 	 */
@@ -434,7 +434,7 @@ final class PageWriter {
 	 * `known` holds only what the person typed, because only that may be written as a contact detail
 	 * or an address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @param string               $name  Page name.
 	 * @return array<string, mixed>

@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The findings are kept for the site and cut down here to what this person may change.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class CheckView {
 
@@ -29,7 +29,7 @@ final class CheckView {
 	/**
 	 * Whether a check is under way.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed> $check As CheckStore::get() gives it.
 	 */
@@ -45,7 +45,7 @@ final class CheckView {
 	/**
 	 * Whether this person may change this item.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed> $item The item.
 	 */
@@ -64,7 +64,7 @@ final class CheckView {
 	/**
 	 * The findings this person still has to decide about.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed> $check As CheckStore::get() gives it.
 	 * @return array{rows: array<int,array<string,mixed>>, pages: array<int,array<string,mixed>>, footer: bool}
@@ -104,7 +104,7 @@ final class CheckView {
 	/**
 	 * What has been changed from this check and not put back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed> $check As CheckStore::get() gives it.
 	 * @return array<int,array<string,mixed>> One per finding, with the record's `key`, `title`, `what` and `status`.
@@ -137,7 +137,7 @@ final class CheckView {
 	 * The records that are still in effect: those of the last check anything was changed from. This is
 	 * what "Put everything back" puts back, also while a newer check runs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array<int,array<string,mixed>> Oldest first.
 	 */
@@ -157,7 +157,7 @@ final class CheckView {
 	/**
 	 * Everything the screen needs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -309,7 +309,7 @@ final class CheckView {
 	/**
 	 * One finding as the screen gets it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param array<string,mixed> $row The finding.
 	 * @return array<string,mixed>

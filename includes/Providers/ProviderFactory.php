@@ -54,7 +54,7 @@ class ProviderFactory {
 	/**
 	 * Marks a stored image choice as an AI connected in WordPress, followed by its connector id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	public const CONNECTOR_PREFIX = 'wp:';
@@ -64,7 +64,7 @@ class ProviderFactory {
 	 *
 	 * For pictures only: it is not in `NATIVE_PROVIDERS`, so `make()` refuses it and it never writes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	public const PLUME_PICTURES = 'plume';
@@ -137,7 +137,7 @@ class ProviderFactory {
 	 * while they are offered for pictures. `claude`, `ollama` and `auto` are values earlier
 	 * versions could store. Never asks a provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $value Value to check.
 	 * @return bool
 	 */
@@ -169,7 +169,7 @@ class ProviderFactory {
 	 * Only where its writing uses them too: other sites hold no site token. The service is asked
 	 * last, and about once an hour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function offers_plume_pictures(): bool {
@@ -291,7 +291,7 @@ class ProviderFactory {
 	 * @since 1.0.0
 	 * @since 2.1.0 Resolves a managed-disabled default at runtime.
 	 * @since 2.5.0 Can return the WordPress AI Client provider.
-	 * @since NEXT_VERSION Only on the `connected` route, so no other provider connected in
+	 * @since 2.8.0 Only on the `connected` route, so no other provider connected in
 	 *                     WordPress ever writes.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'provider_key_missing' when the site has its own
@@ -346,7 +346,7 @@ class ProviderFactory {
 	 * A display read: it reads options only and never asks core.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION No longer answers `connected` for a site that has not chosen that route.
+	 * @since 2.8.0 No longer answers `connected` for a site that has not chosen that route.
 	 * @param string $slug Provider slug, never empty.
 	 * @param string $tier Site tier slug.
 	 * @return string 'connected', 'managed' or 'own'.
@@ -418,7 +418,7 @@ class ProviderFactory {
 	 * stored for "whatever WordPress has connected", means Gemini where the site has a Gemini
 	 * key or a Google connection, and otherwise nothing, so the owner is asked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string `gemini`, `openai`, `plume`, `wp:<id>`, an older stored value, or '' for none.
 	 */
 	public function image_choice(): string {
@@ -444,7 +444,7 @@ class ProviderFactory {
 	/**
 	 * The WordPress connector that stands for the chosen image AI.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string Connector id, or '' when the choice has none.
 	 */
 	public function image_connector(): string {
@@ -464,7 +464,7 @@ class ProviderFactory {
 	 * AI is only ever reached through WordPress. Only `plume` goes through the Plume service.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Follows the chosen AI; `auto` is no longer a route of its own.
+	 * @since 2.8.0 Follows the chosen AI; `auto` is no longer a route of its own.
 	 * @return string A native slug, `AI_CLIENT_SLUG`, `plume`, an unrecognised stored value (which
 	 *                `make()` refuses), or '' when nothing is chosen.
 	 */
@@ -489,7 +489,7 @@ class ProviderFactory {
 	 * @since 1.0.0
 	 * @since 2.4.0 Resolution moved to resolve_image_slug(), so the slug can be
 	 *                     read without building a provider.
-	 * @since NEXT_VERSION Refuses when nothing is chosen.
+	 * @since 2.8.0 Refuses when nothing is chosen.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'image_ai_not_chosen', 'ai_client_unavailable' or 'pictures_off'.
 	 * @throws \InvalidArgumentException For a stored slug make() does not recognise.
@@ -510,7 +510,7 @@ class ProviderFactory {
 	/**
 	 * The provider that draws with Plume credits, refusing while they are not offered.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return PlumePictureProvider
 	 * @throws ProviderException With code 'pictures_off'.
 	 */
@@ -524,7 +524,7 @@ class ProviderFactory {
 	/**
 	 * What to say where Plume credits are saved for pictures but not offered.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public static function plume_pictures_off_message(): string {
@@ -536,7 +536,7 @@ class ProviderFactory {
 	/**
 	 * The slug to generate with, refusing when nothing is chosen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 * @throws ProviderException With code 'image_ai_not_chosen'.
 	 */
@@ -563,7 +563,7 @@ class ProviderFactory {
 	 * Whether the chosen image AI has a key or a WordPress connection, or is Plume credits on offer,
 	 * without asking it anything.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public function image_set_up(): bool {
@@ -583,7 +583,7 @@ class ProviderFactory {
 	 * Whether the chosen image AI has what it needs: a key, or a WordPress connection that
 	 * makes pictures.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public function image_ready(): bool {
@@ -602,7 +602,7 @@ class ProviderFactory {
 	/**
 	 * The name of the chosen image AI, for messages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string '' when nothing is chosen.
 	 */
 	public function image_label(): string {
@@ -620,7 +620,7 @@ class ProviderFactory {
 	/**
 	 * Whether any AI connected in WordPress makes pictures. It may ask each one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public function has_connected_picture_ai(): bool {
@@ -633,7 +633,7 @@ class ProviderFactory {
 	 * The answer about pictures is kept for five minutes, because asking may send a
 	 * model-list request to the provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $connector_id Core's connector id.
 	 * @return bool
 	 */
@@ -656,7 +656,7 @@ class ProviderFactory {
 	/**
 	 * Ask again about pictures on the next request, for someone who has just changed something.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function forget_image_support(): void {
@@ -666,7 +666,7 @@ class ProviderFactory {
 	/**
 	 * Whether pictures may go through this connection. Never where keys are kept local.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $connector_id Core's connector id.
 	 * @return bool
 	 */
@@ -679,7 +679,7 @@ class ProviderFactory {
 	 *
 	 * A site waiting for a choice of connection asks no provider anything.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $connector_id Core's connector id.
 	 * @return bool
 	 */
@@ -690,7 +690,7 @@ class ProviderFactory {
 	/**
 	 * Ask core, uncached, whether one connected AI makes pictures. A test seam.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $connector_id Core's connector id.
 	 * @return bool
 	 */
@@ -778,7 +778,7 @@ class ProviderFactory {
 	 *
 	 * @since 2.5.0
 	 * @since 2.7.0 Can ask about one provider.
-	 * @since NEXT_VERSION The provider is always named.
+	 * @since 2.8.0 The provider is always named.
 	 * @param string $provider Connector id to ask about.
 	 * @return bool
 	 */
@@ -797,7 +797,7 @@ class ProviderFactory {
 	 * billing surprise rather than a convenience.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Pinned to the chosen connector.
+	 * @since 2.8.0 Pinned to the chosen connector.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' while that AI cannot make images.
 	 */

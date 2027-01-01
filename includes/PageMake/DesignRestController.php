@@ -25,14 +25,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * site's own designs, and draws an open page in another one. No AI is called and nothing leaves
  * the site.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DesignRestController {
 
 	/**
 	 * Register the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public function register_routes(): void {
@@ -131,7 +131,7 @@ final class DesignRestController {
 	 * The open page in another design. Nothing is saved: the editor puts the answer into the
 	 * page, and the person presses Save.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -220,7 +220,7 @@ final class DesignRestController {
 	/**
 	 * A design only matters to someone who may make pages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|\WP_Error
 	 */
 	public static function may_choose(): bool|\WP_Error {
@@ -240,7 +240,7 @@ final class DesignRestController {
 	/**
 	 * Saved designs are the whole site's, so changing them needs the right to publish pages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|\WP_Error
 	 */
 	public static function may_keep(): bool|\WP_Error {
@@ -259,7 +259,7 @@ final class DesignRestController {
 	/**
 	 * The person's design and everything the designer shows.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function show(): \WP_REST_Response|\WP_Error {
@@ -286,7 +286,7 @@ final class DesignRestController {
 	/**
 	 * Keep the design picked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -318,7 +318,7 @@ final class DesignRestController {
 	/**
 	 * Save a new design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -333,7 +333,7 @@ final class DesignRestController {
 	/**
 	 * Change a saved design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -348,7 +348,7 @@ final class DesignRestController {
 	/**
 	 * Delete a saved design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */

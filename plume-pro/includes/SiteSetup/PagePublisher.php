@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * does the changing and keeps nothing but what it needs to tell that the page is as it left it.
  * Publisher keeps the put back record and decides the order.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PagePublisher {
 
@@ -28,7 +28,7 @@ final class PagePublisher {
 	 * The new version as Plume AI takes it. The same thing is framed, checked and published, so what
 	 * the person sees is what goes live.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @param string               $name  A written page that is written again.
 	 * @return array<string, mixed>|null Null when there is nothing to publish.
@@ -47,7 +47,7 @@ final class PagePublisher {
 	/**
 	 * Whether the new version may be written over the page now. Saves nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @param string               $name  Page.
 	 * @return array{hash: string, before: array<string, mixed>}|array{code: string, message: string} As Pages::may_replace().
@@ -63,7 +63,7 @@ final class PagePublisher {
 	/**
 	 * Write the new version over the page. Call again after a request that was cut off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup  Set-up.
 	 * @param string               $name   Page.
 	 * @param array<string, mixed> $before From check(), already stored.
@@ -81,7 +81,7 @@ final class PagePublisher {
 	 * Whether a page is exactly as it was before it was written over, so that there is nothing to
 	 * put back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $post_id Page.
 	 * @param array<string, mixed> $before  From check().
 	 * @return bool
@@ -103,7 +103,7 @@ final class PagePublisher {
 	/**
 	 * Why a page that publishing has still to change is no longer there to change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Page.
 	 * @param string $title   Its title.
 	 * @return array{code: string, message: string}|null Null when it is there.
@@ -130,7 +130,7 @@ final class PagePublisher {
 	/**
 	 * Give a page back what it was.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                  $post_id Page.
 	 * @param array<string, mixed> $before  From check().
 	 * @return array{reason: string, stays: bool}|null Null when it is back. `stays` says that trying

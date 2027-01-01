@@ -43,7 +43,7 @@ final class BeforeCopies {
 	/**
 	 * Where Pages::replace() notes what it is changing. Private to the page, as the copies are.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const REPLACED_KEY = '_plume_page_replaced';
 
@@ -62,7 +62,7 @@ final class BeforeCopies {
 	/**
 	 * Filter callback: leave the copies out of what Polylang copies or keeps in step between languages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $keys Meta keys Polylang means to copy.
 	 * @return mixed The keys without Plume's.
 	 */
@@ -125,7 +125,7 @@ final class BeforeCopies {
 	/**
 	 * The page content a stored copy stands for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $copy Stored copy.
 	 * @return string|null Null when the revision it points at is gone or no longer holds it.
 	 */
@@ -189,7 +189,7 @@ final class BeforeCopies {
 	/**
 	 * The revision that holds this content byte for byte, made now if there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Page.
 	 * @param string $content Content as it is now.
 	 * @return int Revision ID, or 0 when the content has to be kept in full.

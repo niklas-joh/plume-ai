@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `plume-pro/v1/site-check`. Every route answers only somebody who may use the check, and every item is
  * checked again for that person before it is shown or changed.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class CheckRestController {
 
@@ -49,7 +49,7 @@ final class CheckRestController {
 	/**
 	 * Register the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function register_routes(): void {
 		\register_rest_route(
@@ -135,7 +135,7 @@ final class CheckRestController {
 	/**
 	 * Whether the person may see the check, put changes back and leave findings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function may_look(): bool {
 		return SiteCheck::may_use();
@@ -144,7 +144,7 @@ final class CheckRestController {
 	/**
 	 * Whether the person may start something new: not once the licence has ended or the check is off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return bool|WP_Error
 	 */
@@ -160,7 +160,7 @@ final class CheckRestController {
 	/**
 	 * Whether the person may change the switches: an administrator who may use the check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function may_set(): bool {
 		return SiteCheck::may_use() && \current_user_can( 'manage_options' );
@@ -169,7 +169,7 @@ final class CheckRestController {
 	/**
 	 * Change Every month or Email me. Switching off is always possible.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return WP_REST_Response|WP_Error
@@ -189,7 +189,7 @@ final class CheckRestController {
 	/**
 	 * The screen as it stands.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public static function current(): WP_REST_Response {
 		return self::answer();
@@ -198,7 +198,7 @@ final class CheckRestController {
 	/**
 	 * Start a check: one at a time, and not more than one in ten minutes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -211,7 +211,7 @@ final class CheckRestController {
 	/**
 	 * Whether a pasted address answers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return WP_REST_Response|WP_Error
@@ -242,7 +242,7 @@ final class CheckRestController {
 	/**
 	 * Make the chosen changes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return WP_REST_Response|WP_Error
@@ -290,7 +290,7 @@ final class CheckRestController {
 	/**
 	 * Put everything changed from a check back as it was, newest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -318,7 +318,7 @@ final class CheckRestController {
 	/**
 	 * Leave one finding as it is, for this check and the next ones.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return WP_REST_Response|WP_Error
@@ -341,7 +341,7 @@ final class CheckRestController {
 	 * Write one page's description. The text is kept before it is answered, so asking twice, after a
 	 * reload or from a second tab, never pays twice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return WP_REST_Response|WP_Error

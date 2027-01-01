@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws a page as one wall of tiles, the headings included, with words on the pictures.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class MosaicLook extends AbstractLook {
 

@@ -27,7 +27,7 @@ final class Schema {
 	 * Version of the tables. Raise it when a column or key changes.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Version 2 drops the proposals table.
+	 * @since 2.8.0 Version 2 drops the proposals table.
 	 */
 	public const DB_VERSION = 2;
 
@@ -41,14 +41,14 @@ final class Schema {
 	/**
 	 * Option that holds the time before which the tables are not looked for again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CHECK_AFTER_OPTION = 'plume_pro_db_check_after';
 
 	/**
 	 * Transient set for an hour after the tables could not be created.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const RETRY_TRANSIENT = 'plume_pro_db_retry';
 
@@ -103,7 +103,7 @@ final class Schema {
 	 * for an hour.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Looks for the tables once an hour, not on every request.
+	 * @since 2.8.0 Looks for the tables once an hour, not on every request.
 	 * @return void
 	 */
 	public static function maybe_upgrade(): void {

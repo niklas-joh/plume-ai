@@ -28,7 +28,7 @@ class SettingsPage {
 	/**
 	 * Name of the Plan and usage tab in the address. The settings script knows it too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PLAN_TAB = 'usage';
 
@@ -40,7 +40,7 @@ class SettingsPage {
 	 * the address asks for that tab, so they can be read without the script.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Prints the plan sections of the Plan and usage tab.
+	 * @since 2.8.0 Prints the plan sections of the Plan and usage tab.
 	 * @return void
 	 */
 	public static function render(): void {

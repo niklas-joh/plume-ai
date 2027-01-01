@@ -21,35 +21,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * An answer's rule may add a page of a kind, drop one, or do neither.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SetupQuestions {
 
 	/**
 	 * How people reach the business. Always asked, always last, never offered to the AI.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const REACH = 'reach';
 
 	/**
 	 * Asked when the AI gives no usable pick.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const STANDARD = [ 'offer', 'first_step', 'prices' ];
 
 	/**
 	 * Most characters in one box.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const BOX_LIMIT = 600;
 
 	/**
 	 * Every question, without the one about how people reach the business.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, array<string, mixed>> ID => `fits` (when to pick it, for the AI only), `ask`,
 	 *         `why` ('' where the question says it all), then either `choices` (ID => label) with
 	 *         `rules` (choice => [ 'add'|'drop', kind ]), or `example` with `short` (its name beside an
@@ -165,7 +165,7 @@ final class SetupQuestions {
 	/**
 	 * The IDs the AI may pick from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	public static function ids(): array {
@@ -175,7 +175,7 @@ final class SetupQuestions {
 	/**
 	 * The boxes of the last question.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, string> Field => label.
 	 */
 	public static function reach_fields(): array {
@@ -190,7 +190,7 @@ final class SetupQuestions {
 	/**
 	 * The questions of a set-up, as the screen shows them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $asked IDs picked for this site.
 	 * @param bool     $reach Whether to ask how people reach the business. Not of a site that was
 	 *                        read, where the contact details are shown with what was found.
@@ -237,7 +237,7 @@ final class SetupQuestions {
 	 * Add new answers to the ones given before. An empty box, or a choice that is not there, takes
 	 * the answer away, which is what Skip does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[]             $asked   IDs picked for this site.
 	 * @param array<string, mixed> $answers Answers so far.
 	 * @param array<mixed>         $sent    ID => choice ID or text, and `reach` => field => text.
@@ -289,7 +289,7 @@ final class SetupQuestions {
 	 * Only a question answered in a box, or a contact field, can be found. The words must stand on
 	 * the page named, and so must every email address, phone number and web address in them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed>       $sent  Each `id`, `words` and `page`, as the AI sent them.
 	 * @param array<int, string> $pages Page number => the page's words.
 	 * @return array<string, array{value: string, page: int}> The first that holds for each ID.
@@ -328,7 +328,7 @@ final class SetupQuestions {
 	 * The questions still worth asking after a reading. What the site offers is asked first where
 	 * no page said it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $picked   IDs the AI picked.
 	 * @param string[] $answered Tapped questions the pages settle.
 	 * @param string[] $found    IDs an answer was found for.
@@ -345,7 +345,7 @@ final class SetupQuestions {
 	/**
 	 * What the answers do to the list of pages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array{value: mixed, typed: bool}> $answers Answers.
 	 * @return array{add: string[], drop: string[]} Kinds of page.
 	 */
@@ -372,7 +372,7 @@ final class SetupQuestions {
 	/**
 	 * Every answer with the question it belongs to, for the writer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array{value: mixed, typed: bool}> $answers Answers.
 	 * @return array<int, array{question: string, answer: string}>
 	 */
@@ -403,7 +403,7 @@ final class SetupQuestions {
 	/**
 	 * What the person typed in the boxes. Tapped choices are not theirs word for word.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array{value: mixed, typed: bool}> $answers Answers.
 	 * @return string[]
 	 */
@@ -422,7 +422,7 @@ final class SetupQuestions {
 	 * The contact details the person was asked for and did not give. All of them when the question
 	 * was skipped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array{value: mixed, typed: bool}> $answers Answers.
 	 * @return string[] Names, as the boxes are labelled.
 	 */
@@ -433,7 +433,7 @@ final class SetupQuestions {
 	/**
 	 * The kinds of page, each with what a page added by a rule is called and for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, array{title: string, purpose: string}> `other` has neither.
 	 */
 	public static function kinds(): array {
@@ -507,7 +507,7 @@ final class SetupQuestions {
 	 *
 	 * Not sanitize_textarea_field(), which takes percent codes out of an address they typed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $value What was sent.
 	 * @return string
 	 */

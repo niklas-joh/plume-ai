@@ -105,7 +105,7 @@ final class Compat {
 	 * Links to the licence page, because the Plume menu is not there to lead to it. Printed by
 	 * hand, because a WordPress this old may not have wp_admin_notice() (added in 6.4).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function render_wordpress_notice(): void {
@@ -158,7 +158,7 @@ final class Compat {
 	/**
 	 * Notice shown when Plume AI can run the Calendar but not Plan my week.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function render_plan_notice(): void {

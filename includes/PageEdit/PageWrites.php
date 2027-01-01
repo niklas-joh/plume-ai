@@ -21,21 +21,21 @@ use Plume\Tools\ToolPermissions;
  *
  * Whether the person may edit the page at all is the caller's job.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageWrites {
 
 	/**
 	 * Fields of a post, besides its body, that are filtered again on every save.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const RESAVED_FIELDS = [ 'post_title', 'post_excerpt', 'post_content_filtered' ];
 
 	/**
 	 * Why the site does not let Plume change this page now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return \WP_Error|null
 	 */
@@ -57,7 +57,7 @@ final class PageWrites {
 	/**
 	 * Whether what visitors see can be changed by this person, not only a draft.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return bool
 	 */
@@ -68,7 +68,7 @@ final class PageWrites {
 	/**
 	 * Refuse while another person has the page open in the editor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return \WP_Error|null
 	 */
@@ -96,7 +96,7 @@ final class PageWrites {
 	 * and excerpt are saved again too. Its filters are run here without saving, and are
 	 * never removed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post             $post    Page.
 	 * @param string               $content Content about to be saved.
 	 * @param array<string,string> $changes Optional. Other post fields about to be saved with it.
@@ -117,7 +117,7 @@ final class PageWrites {
 	 * Save new fields, and put the old back if something on the site altered them on the way in.
 	 * The status, the date and the address are not changed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post                                                                        $post    Page as it is now.
 	 * @param string|array{post_title?: string, post_content?: string, post_excerpt?: string} $changes New content, or
 	 *        new values by post field.
@@ -151,7 +151,7 @@ final class PageWrites {
 	/**
 	 * Whether the page now has these values, and the status and date it had before.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post             $post   Page as it was.
 	 * @param array<string,string> $fields Values by post field.
 	 * @return bool
@@ -174,7 +174,7 @@ final class PageWrites {
 	/**
 	 * Save a page's fields through WordPress.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post                                                                                       $post   Page.
 	 * @param array{post_title?: string, post_content?: string, post_excerpt?: string, post_status?: string} $fields Values by post field.
 	 * @return int|\WP_Error
@@ -199,7 +199,7 @@ final class PageWrites {
 	/**
 	 * Build a refusal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $code    Stable code.
 	 * @param string $message Message for the person.
 	 * @return \WP_Error

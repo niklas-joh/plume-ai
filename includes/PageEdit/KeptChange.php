@@ -18,28 +18,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * worked out on. What is kept is the list of changes, never markup: the change is built again
  * on the page as it is when it is applied.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class KeptChange {
 
 	/**
 	 * How long a change can still be applied, in seconds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const LIFETIME = HOUR_IN_SECONDS;
 
 	/**
 	 * Characters in an ID.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const ID_LENGTH = 32;
 
 	/**
 	 * Keep a change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $user_id Who asked.
 	 * @param int   $post_id Page.
 	 * @param array $change  What to keep.
@@ -64,7 +64,7 @@ final class KeptChange {
 	/**
 	 * Keep new values with a change, for as long as it had left.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id     The ID.
 	 * @param array  $change The change as find() gave it, altered.
 	 * @return void
@@ -76,7 +76,7 @@ final class KeptChange {
 	/**
 	 * A kept change, for the person who asked for it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $id      The ID.
 	 * @param int   $user_id Who wants it.
 	 * @param int   $post_id The page it must be for.
@@ -94,7 +94,7 @@ final class KeptChange {
 	/**
 	 * Forget a change, once it has been applied.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id The ID.
 	 * @return void
 	 */
@@ -105,7 +105,7 @@ final class KeptChange {
 	/**
 	 * The transient's name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id The ID.
 	 * @return string
 	 */

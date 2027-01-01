@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * set it on a role, either way, and that wins over the setting. Administrators (`manage_options`)
  * are always allowed, so the setting can always be changed back.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Access {
 
@@ -38,7 +38,7 @@ final class Access {
 	 * The value is a role name so that it reads like the other levels. No capability
 	 * is asked for at this level, and each screen still checks WordPress's own.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	public const EVERYONE = 'contributor';
@@ -61,7 +61,7 @@ final class Access {
 	/**
 	 * Every level an administrator can choose.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	public static function levels(): array {
@@ -71,7 +71,7 @@ final class Access {
 	/**
 	 * The chosen level.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string One of levels(). A stored value that is not a level gives the default.
 	 */
 	public static function level(): string {
@@ -83,7 +83,7 @@ final class Access {
 	/**
 	 * Choose a level.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $level One of levels().
 	 * @return bool False for an unknown level, which is ignored.
 	 */
@@ -99,7 +99,7 @@ final class Access {
 	/**
 	 * Whether a person may use Plume. Says nothing about what they may do with it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int|null $user_id The person, or null for the person making the request.
 	 * @return bool
 	 */
@@ -114,7 +114,7 @@ final class Access {
 	/**
 	 * Hook the capability, the REST routes and the menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -128,7 +128,7 @@ final class Access {
 	/**
 	 * Give `use_plume` to the people the setting lets in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string,bool> $allcaps Capabilities the person holds.
 	 * @param string[]           $caps    Capabilities being asked about.
 	 * @param array<int,mixed>   $args    Arguments of the check.
@@ -162,7 +162,7 @@ final class Access {
 	 * or it could approve its own suggestion. This stays after the switch is off again, as the
 	 * passwords do.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed            $response Response so far, or an error.
 	 * @param array            $handler  Route handler.
 	 * @param \WP_REST_Request $request  Request.
@@ -207,7 +207,7 @@ final class Access {
 	 * `lock_menu` refuses the screens, but core keeps a top level item that has submenu entries, so
 	 * it is removed once core has checked who may open what.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function hide_menu(): void {
@@ -223,7 +223,7 @@ final class Access {
 	 *
 	 * Items that already need `manage_options` are left alone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function lock_menu(): void {

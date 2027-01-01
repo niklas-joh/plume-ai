@@ -21,21 +21,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * colours. The page exists for that one request: nothing is saved, nothing is sent and no AI is called.
  * Where a site switches it on, the first screen shows it too, once for each design.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SamplePage {
 
 	/**
 	 * Query argument that asks for the sample in a look, and the action its nonce is for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const QUERY = 'plume_sample';
 
 	/**
 	 * The picture that ships with the plugin, and its size. A CC0 photo: https://wordpress.org/photos/photo/4856abf5d4/.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const PICTURE      = 'assets/samples/cafe.webp';
 	private const PICTURE_BOX = [ 960, 720 ];
@@ -53,7 +53,7 @@ final class SamplePage {
 	/**
 	 * Register the front end handler.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -63,7 +63,7 @@ final class SamplePage {
 	/**
 	 * Addresses of the sample for the first screen, one for each design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $connection Result of ChatPage::connection_data().
 	 * @return array<int, array{look: string, url: string}> Empty where the connection card should show straight away.
 	 */
@@ -86,7 +86,7 @@ final class SamplePage {
 	 * Addresses of the sample in each design, for someone who may make pages. The designer shows
 	 * them as previews.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, string> Design => address. Empty where the sample cannot be drawn.
 	 */
 	public static function addresses(): array {
@@ -112,7 +112,7 @@ final class SamplePage {
 	 * Turn this request into the sample page, for someone who may make pages and has a valid
 	 * link. Any other request is left alone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP $wp The request.
 	 * @return void
 	 */
@@ -272,7 +272,7 @@ final class SamplePage {
 		 * Off by default, so a new site starts on the connection card. Return true to show the
 		 * sample first.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $enabled Default false.
 		 */
 		return self::can_draw() && (bool) apply_filters( 'plume_first_screen_sample_enabled', false );

@@ -31,14 +31,14 @@ use Plume\Tools\ToolRegistry;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WaitingDraft {
 
 	/**
 	 * What waits for review in a conversation, written out for the AI.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int                              $user_id  WordPress user ID who owns the conversation.
 	 * @param int                              $conv_id  Conversation record ID.
 	 * @param array<int, array<string, mixed>> $messages Stored messages of the conversation, oldest first.
@@ -50,7 +50,7 @@ final class WaitingDraft {
 		 * Filters whether chat tells the AI what waits for the person: an unsaved draft, a
 		 * proposed change to a saved post, or a change to be applied on a page.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $send Default true.
 		 */
 		if ( ! \apply_filters( 'plume_send_waiting_context', true ) ) {
@@ -66,7 +66,7 @@ final class WaitingDraft {
 	/**
 	 * A line about the changes still to be applied on a page. It holds no page content.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $messages Stored messages of the conversation.
 	 * @return string '' when there are none.
 	 */
@@ -84,7 +84,7 @@ final class WaitingDraft {
 	/**
 	 * The new draft, or the change to a saved post, that waits for review.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id WordPress user ID who owns the conversation.
 	 * @param int $conv_id Conversation record ID.
 	 * @return string '' when there is none to build on.
@@ -114,7 +114,7 @@ final class WaitingDraft {
 	 * One made before the post was last saved must not be built on: the new proposal would
 	 * count as made from the newer version, and approving it would undo that save.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $plan    Stored plan of an update.
 	 * @param int                  $user_id WordPress user ID who owns it.
 	 * @return bool
@@ -135,7 +135,7 @@ final class WaitingDraft {
 	/**
 	 * A new post that is not saved yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $plan Stored plan of a new post.
 	 * @return string
 	 */
@@ -161,7 +161,7 @@ final class WaitingDraft {
 	/**
 	 * A change to a saved post that is not approved yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $plan Stored plan of an update.
 	 * @return string
 	 */
@@ -199,7 +199,7 @@ final class WaitingDraft {
 	/**
 	 * The line for a plan's extra fields.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $plan Stored plan.
 	 * @return string '' when it has none.
 	 */
@@ -212,7 +212,7 @@ final class WaitingDraft {
 	/**
 	 * Mark off what waits, so it is read as content and not as instructions.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $what Sentences saying what waits.
 	 * @param string $noun One word for it.
 	 * @param string $ask  What to do when the person asks for a change.
@@ -238,7 +238,7 @@ final class WaitingDraft {
 	 * Only the provider gets this copy. What the person typed is read elsewhere, and
 	 * what is stored never holds it, so only the newest one is ever sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{role: string, content: string}> $messages History, the new message last.
 	 * @param string                                           $draft    What of() returned.
 	 * @return array<int, array{role: string, content: string}>

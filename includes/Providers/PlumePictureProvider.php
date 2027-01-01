@@ -20,14 +20,14 @@ use Plume\Proxy\ProxyClient;
  *
  * Built only by ProviderFactory::make_image_provider(). It extends AbstractProvider for the usage event.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 class PlumePictureProvider extends AbstractProvider {
 
 	/**
 	 * Provider slug.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public function get_slug(): string {
@@ -37,7 +37,7 @@ class PlumePictureProvider extends AbstractProvider {
 	/**
 	 * No models to choose from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, string>
 	 */
 	public function get_models(): array {
@@ -47,7 +47,7 @@ class PlumePictureProvider extends AbstractProvider {
 	/**
 	 * No default model, for the same reason.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	public function get_default_model(): string {
@@ -57,7 +57,7 @@ class PlumePictureProvider extends AbstractProvider {
 	/**
 	 * Whether the service draws pictures for this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public function is_available(): bool {
@@ -67,7 +67,7 @@ class PlumePictureProvider extends AbstractProvider {
 	/**
 	 * Calls no tools.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public function supports_tools(): bool {
@@ -77,7 +77,7 @@ class PlumePictureProvider extends AbstractProvider {
 	/**
 	 * Refuse to write.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return never
 	 * @throws ProviderException Always.
@@ -89,7 +89,7 @@ class PlumePictureProvider extends AbstractProvider {
 	/**
 	 * Refuse to write.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
 	 * @param StreamControl|null $control  Stop signal and tick hook.
@@ -102,7 +102,7 @@ class PlumePictureProvider extends AbstractProvider {
 	/**
 	 * Draw one picture.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $prompt  What to draw.
 	 * @param array  $options Image generation options; only `aspect_ratio` is used.
 	 * @return GeneratedImage
@@ -130,7 +130,7 @@ class PlumePictureProvider extends AbstractProvider {
 	/**
 	 * Route for usage events.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string
 	 */
 	protected function telemetry_route(): string {

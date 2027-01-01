@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the person's typing, so they reach only a request of its own, as a new version of a page does,
  * and the chat's model never holds them. A link is kept only when the person typed it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SitePage {
 
@@ -41,14 +41,14 @@ final class SitePage {
 	/**
 	 * Whether Plume can read a website here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function is_on(): bool {
 		/**
 		 * Filters whether Plume may open an address a person gives in chat and write a page from it.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $on Whether it may.
 		 */
 		return (bool) \apply_filters( 'plume_read_website', true ) && TiedRequest::can();
@@ -57,7 +57,7 @@ final class SitePage {
 	/**
 	 * The website of an address as it was typed or named, without "www.".
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $address With or without "https://".
 	 * @return string '' when it names none.
 	 */
@@ -69,7 +69,7 @@ final class SitePage {
 	 * The address the person typed that is the one asked for. What the AI names only chooses among
 	 * what was typed, and the person's own writing of it is what is opened.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $asked   The address the AI named.
 	 * @param string $request What the person typed.
 	 * @return string A full address, or '' when they typed no such address.
@@ -92,7 +92,7 @@ final class SitePage {
 	/**
 	 * Read the page at an address and write the sections of a new page from its words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $asked   The address the AI named.
 	 * @param string $request What the person asked, as typed.
 	 * @return array{sections: array<int, mixed>, to_check: array<int, mixed>, host: string, cut: bool, credits: int}|array{error: string, credits: int}
@@ -164,7 +164,7 @@ final class SitePage {
 	/**
 	 * Sections without pictures and forms: the AI was given neither, so any it names are made up.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $sections Sections as the model sent them.
 	 * @return mixed
 	 */

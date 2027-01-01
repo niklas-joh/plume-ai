@@ -136,7 +136,7 @@ class ImagesModule {
 	 * backstop, the same on every plan: never sold, raised by Plume Pro or used as an
 	 * upsell. Filterable through `plume_ai_client_site_hourly_image_limit`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var int
 	 */
 	private const AI_CLIENT_SITE_HOURLY_IMAGES = 100;
@@ -146,7 +146,7 @@ class ImagesModule {
 	 *
 	 * Starts with AI_CLIENT_RATE_PREFIX so `uninstall.php` removes it with the others.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	private const AI_CLIENT_SITE_RATE_KEY = 'plume_wp_ai_images_site';
@@ -157,7 +157,7 @@ class ImagesModule {
 	 * Core stores it as an option under the key `plume_wp_ai_images.lock`, which `uninstall.php` removes with the
 	 * other `plume_` options.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	private const AI_CLIENT_RATE_LOCK = 'plume_wp_ai_images';
@@ -645,7 +645,7 @@ class ImagesModule {
 	 * Nothing is asked for unless the picture can be stored.
 	 * Every failure has a sentence of its own from ProxyClient::picture(), never an AI's words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_REST_Request  $request  Incoming REST request.
 	 * @param ProviderInterface $provider The provider that draws with Plume credits.
 	 * @param string            $composed The prompt with the site Look.
@@ -688,7 +688,7 @@ class ImagesModule {
 	/**
 	 * Credits for one picture made with Plume credits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int
 	 */
 	private static function picture_price(): int {
@@ -699,7 +699,7 @@ class ImagesModule {
 	 * A note for the owner when a connected AI was not asked for the shape they chose.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Says which shape was asked for.
+	 * @since 2.8.0 Says which shape was asked for.
 	 * @param ProviderInterface $provider     Provider that made the images.
 	 * @param string            $label        Name of the AI.
 	 * @param string            $aspect_ratio Ratio the request asked for, for example "16:9".
@@ -747,7 +747,7 @@ class ImagesModule {
 	 * cannot read headers on a rejection, and the screen needs the minutes left.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Says whether the person's or the site's ceiling refused.
+	 * @since 2.8.0 Says whether the person's or the site's ceiling refused.
 	 * @param int    $retry_after Seconds until the window resets.
 	 * @param string $scope       'user' or 'site'.
 	 * @return \WP_REST_Response
@@ -1123,7 +1123,7 @@ class ImagesModule {
 	 * @since 2.2.0
 	 * @since 2.4.0 Adds `providerPrompt`, what the screen needs to offer a link to
 	 *                     WordPress's Connectors screen.
-	 * @since NEXT_VERSION `hasKey` became `ready`; adds `viaWordPress`, `recommended`, `others`, `plumeOffered`, `credits` and `off`.
+	 * @since 2.8.0 `hasKey` became `ready`; adds `viaWordPress`, `recommended`, `others`, `plumeOffered`, `credits` and `off`.
 	 * @return array{label: string, ready: bool, viaWordPress: bool, recommended: bool, credits: int, off: string, others: string[], plumeOffered: bool, providerPrompt: array{show: bool, url: string}}
 	 *         Name of the chosen AI ('' for none), whether it can make pictures now, whether it
 	 *         does so through WordPress, whether its shapes and styles are known to work, the Plume
@@ -1227,7 +1227,7 @@ class ImagesModule {
 	 * proxy, so a counter there would mean two unrelated meanings for one number.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Adds the site ceiling and says which one refused.
+	 * @since 2.8.0 Adds the site ceiling and says which one refused.
 	 * @param int $user_id Current user. 0 shares one counter between every
 	 *                     unauthenticated caller, which is the stricter reading.
 	 * @param int $count   Images this request would generate.
@@ -1267,7 +1267,7 @@ class ImagesModule {
 		 * The default is 100, or the requesting person's own ceiling when that is higher,
 		 * so where the per-person filter differs between people, so does this default.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param mixed $limit Images per hour. An integer is expected; anything else is
 		 *                     ignored in favour of the default.
 		 */
@@ -1311,7 +1311,7 @@ class ImagesModule {
 	/**
 	 * Add images to every counter, unless one of the ceilings has no room for them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array{0: string, 1: int}> $ceilings Scope => transient name and ceiling.
 	 * @param int                                     $count    Images this request would generate.
 	 * @return array{retry_after: int, scope: string}|null The refusal, or null when the request fits.
@@ -1374,7 +1374,7 @@ class ImagesModule {
 	 * control. A deliberate 0 or less is still an opt-out, because the owner's own code
 	 * chose it and the spend is theirs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $filtered What the filter answered.
 	 * @param int   $fallback The default ceiling.
 	 * @return int
@@ -1386,7 +1386,7 @@ class ImagesModule {
 	/**
 	 * The current hourly window stored under a counter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $key Transient name.
 	 * @param int    $now Current Unix time.
 	 * @return array{used: int, reset: int} A fresh window when none is running.

@@ -54,7 +54,7 @@ final class ChatPostActions {
 	/**
 	 * Action recorded when a turn read one post and changed nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const POST_READ = 'post_read';
 
@@ -90,7 +90,7 @@ final class ChatPostActions {
 	 *
 	 * @since 2.3.0
 	 * @since 2.5.0 Maps an applied plan to post_created or post_updated.
-	 * @since NEXT_VERSION Keeps the revisions of an update, and that it swapped a contact detail.
+	 * @since 2.8.0 Keeps the revisions of an update, and that it swapped a contact detail.
 	 * @param string              $tool   Tool name.
 	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
 	 * @return array{action:string,post_id:int,revisions?:array{before:int,after:int},contact?:true}|null The action, or null when the call changed no post.
@@ -122,7 +122,7 @@ final class ChatPostActions {
 	 *
 	 * Kept apart from from_tool_result(), whose actions mean that something was saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string              $tool   Tool name.
 	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
 	 * @return array{action:string,post_id:int}|null
@@ -144,7 +144,7 @@ final class ChatPostActions {
 	 * that compared several posts is about none of them in particular.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Drops reads beside changes or other reads, and keeps an update's revisions.
+	 * @since 2.8.0 Drops reads beside changes or other reads, and keeps an update's revisions.
 	 * @param mixed $actions Candidate list, e.g. decoded from a message's meta.
 	 * @return array<int, array{action:string,post_id:int,revisions?:array{before:int,after:int},contact?:true}> Oldest first.
 	 */
@@ -179,7 +179,7 @@ final class ChatPostActions {
 	/**
 	 * One action as it is stored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $action    One of ACTIONS.
 	 * @param int    $post_id   The post.
 	 * @param mixed  $revisions Candidate revision pair; kept for an update only.
@@ -201,7 +201,7 @@ final class ChatPostActions {
 	/**
 	 * Every revision id the stored actions of a conversation point at.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string,mixed>> $messages Message rows with their raw meta column.
 	 * @return int[] So a caller can load them in one query before hydrating.
 	 */
@@ -300,7 +300,7 @@ final class ChatPostActions {
 	 * Deleted and trashed posts are dropped as well.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Adds post_status, needs and rewritable (see PostState), and changes_url
+	 * @since 2.8.0 Adds post_status, needs and rewritable (see PostState), and changes_url
 	 *                     for an update whose revisions are still kept (see ChangeRevisions).
 	 * @param array<int, array{action:string,post_id:int,revisions?:array{before:int,after:int},contact?:true}> $actions Stored actions.
 	 * @param int                                                                                               $user_id User the response is for; must be the
@@ -358,7 +358,7 @@ final class ChatPostActions {
 	 * Lives as long as the plan transient itself.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Takes the plan's lifetime.
+	 * @since 2.8.0 Takes the plan's lifetime.
 	 * @param int    $user_id    Owner of the plan and the conversation.
 	 * @param string $plan_id    Plan id.
 	 * @param int    $conv_id    Conversation id.
@@ -383,7 +383,7 @@ final class ChatPostActions {
 	/**
 	 * Keep the link to a plan's message for as long as the plan itself has been kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $user_id  Owner of the plan.
 	 * @param string $plan_id  Plan id.
 	 * @param int    $lifetime Seconds from now.

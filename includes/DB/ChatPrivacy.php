@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Only chats the person held themselves. On a network, a site the person was removed from before
  * their account was deleted is not visited.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ChatPrivacy {
 
@@ -34,7 +34,7 @@ final class ChatPrivacy {
 	/**
 	 * Hook the exporter, the eraser and account deletion.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -47,7 +47,7 @@ final class ChatPrivacy {
 	/**
 	 * Add the exporter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $exporters Registered exporters.
 	 * @return array<string,mixed>
 	 */
@@ -63,7 +63,7 @@ final class ChatPrivacy {
 	/**
 	 * Add the eraser.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $erasers Registered erasers.
 	 * @return array<string,mixed>
 	 */
@@ -79,7 +79,7 @@ final class ChatPrivacy {
 	/**
 	 * Export one page of a person's chats.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $email Email address of the account.
 	 * @param int    $page  Page, from 1.
 	 * @return array{data: array<int,array<string,mixed>>, done: bool}
@@ -143,7 +143,7 @@ final class ChatPrivacy {
 	 *
 	 * Always reads the first page, because what was erased on the last page is gone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $email Email address of the account.
 	 * @param int    $page  Page, from 1 (unused: see above).
 	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}
@@ -166,7 +166,7 @@ final class ChatPrivacy {
 	/**
 	 * Delete every chat a person held on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id Person.
 	 * @return void
 	 */
@@ -181,7 +181,7 @@ final class ChatPrivacy {
 	/**
 	 * Delete every chat a person held on each site of a network they belong to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id Person.
 	 * @return void
 	 */

@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Every answer is the whole state (SetupState). A change carries `version`, and an old one is
  * answered 409 with the newer state in the error's `data.state`, as every refused change is.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SetupRestController {
 
@@ -44,7 +44,7 @@ final class SetupRestController {
 	/**
 	 * Register the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -185,7 +185,7 @@ final class SetupRestController {
 	/**
 	 * Whether the person may read the state.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|WP_Error
 	 */
 	public static function may_read(): bool|WP_Error {
@@ -197,7 +197,7 @@ final class SetupRestController {
 	/**
 	 * Whether the person may change the set-up: theirs, or none yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|WP_Error
 	 */
 	public static function may_change(): bool|WP_Error {
@@ -214,7 +214,7 @@ final class SetupRestController {
 	 * Whether the person may put the published pages back: every right the record needs, whoever
 	 * published them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|WP_Error
 	 */
 	public static function may_undo(): bool|WP_Error {
@@ -232,7 +232,7 @@ final class SetupRestController {
 	/**
 	 * Whether the person may start again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return true|WP_Error
 	 */
 	public static function may_start_again(): bool|WP_Error {
@@ -242,7 +242,7 @@ final class SetupRestController {
 	/**
 	 * GET /site-setup.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_REST_Response The state.
 	 */
 	public static function show(): WP_REST_Response {
@@ -252,7 +252,7 @@ final class SetupRestController {
 	/**
 	 * POST /site-setup: start from a sentence, and plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `sentence`, 10 to 600 characters.
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
@@ -276,7 +276,7 @@ final class SetupRestController {
 	/**
 	 * POST /site-setup/read: read a site that has pages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
 	public static function read(): WP_REST_Response|WP_Error {
@@ -297,7 +297,7 @@ final class SetupRestController {
 	/**
 	 * POST /site-setup/answers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `version`, `answers`, and `sentence` to confirm what was
 	 *                                 understood of a site that was read.
 	 * @return WP_REST_Response|WP_Error The state.
@@ -336,7 +336,7 @@ final class SetupRestController {
 	/**
 	 * POST /site-setup/pages/{name}: write a page, or write it again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `name`, `again`, and `hash`: with `again` on a page that is written
 	 *                                 again, the hash the person saw.
 	 * @return WP_REST_Response|WP_Error The state.
@@ -357,7 +357,7 @@ final class SetupRestController {
 	 * What is typed goes into every new version that misses a detail of that label, and counts as
 	 * typed. No AI is asked, so it is free.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `name` of the page the box is on, `version`, and `details`: label => words.
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
@@ -395,7 +395,7 @@ final class SetupRestController {
 	/**
 	 * POST /site-setup/drafts: make the drafts, or draw them again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `version`.
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
@@ -407,7 +407,7 @@ final class SetupRestController {
 	 * GET /site-setup/preview/{name}: a page as a document of its own, for a sandboxed frame,
 	 * where a frame of the site cannot be shown or read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `name`, and `look` with its adjustments as in the frame's address.
 	 * @return WP_REST_Response|WP_Error `html`, the whole document.
 	 */
@@ -431,7 +431,7 @@ final class SetupRestController {
 	/**
 	 * POST /site-setup/publish.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `version`, `hashes`, and `front`, `menu`, `sample_page`, `gaps_seen`.
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
@@ -460,7 +460,7 @@ final class SetupRestController {
 	/**
 	 * POST /site-setup/undo: put everything back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `version`, where there is a set-up, and `trash`: move the drafts
 	 *                                 to the bin, by the same rule as when starting again.
 	 * @return WP_REST_Response|WP_Error The state, with `left`: what could not be put back, and
@@ -478,7 +478,7 @@ final class SetupRestController {
 	/**
 	 * POST /site-setup/hide: "Don't show this again" about the published site. Putting back stays.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
 	public static function hide(): WP_REST_Response|WP_Error {
@@ -500,7 +500,7 @@ final class SetupRestController {
 	 * `asked: true` is Write my pages and keeps the names ticked at that moment. `asked: false`
 	 * sent alone is Stop here: it needs no version and is always taken.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `version`, and any of `design`, `pages`, `added`, `menu`, `front`,
 	 *                                 `sample_page`, `asked`.
 	 * @return WP_REST_Response|WP_Error The state.
@@ -547,7 +547,7 @@ final class SetupRestController {
 	 * starting again leaves every draft. Refused while the AI is being waited for, so that a paid
 	 * answer is not lost.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request `version`, `trash`.
 	 * @return WP_REST_Response|WP_Error The state, with `trashed` and `kept`, both lists of titles.
 	 */

@@ -32,21 +32,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * at it: a chat of its own, with the usual review. Nothing sent from outside is ever saved
  * until a person says so, whatever the site lets Plume's chat apply by itself.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class OutsideServer {
 
 	/**
 	 * The site's switch. It is '1' or '0' once it has been used, and missing until then.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const OPTION = 'plume_other_ai_apps';
 
 	/**
 	 * The address under the site's REST root.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ROUTE = 'plume-mcp/v1';
 
@@ -125,7 +125,7 @@ final class OutsideServer {
 	/**
 	 * Hook into the MCP plugin.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -142,7 +142,7 @@ final class OutsideServer {
 	 * library. The version is read while plugins load, as inside `mcp_adapter_init` an older
 	 * library has given itself one too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function look_for_plugin(): void {
@@ -161,7 +161,7 @@ final class OutsideServer {
 	/**
 	 * Whether the site lets other AI apps in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function is_on(): bool {
@@ -171,7 +171,7 @@ final class OutsideServer {
 	/**
 	 * Whether it has ever been switched on here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function has_been_on(): bool {
@@ -181,7 +181,7 @@ final class OutsideServer {
 	/**
 	 * Switch it on or off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param bool $on The new state.
 	 * @return void
 	 */
@@ -194,7 +194,7 @@ final class OutsideServer {
 	/**
 	 * What the Settings screen needs to connect an app, for the person asking.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{ready: bool, address: string, password_url: string, install_url: string, sign_in: bool}
 	 */
 	public static function how_to_connect(): array {
@@ -219,7 +219,7 @@ final class OutsideServer {
 	/**
 	 * Create the server, while the switch is on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param object $adapter The MCP plugin's adapter.
 	 * @return void
 	 */
@@ -249,7 +249,7 @@ final class OutsideServer {
 	/**
 	 * Whether the signed-in person may use the server at all.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function allowed(): bool {
@@ -368,7 +368,7 @@ final class OutsideServer {
 	/**
 	 * Run one call from another app, signed in as the current user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $name Tool.
 	 * @param array<string, mixed> $args What the app sent.
 	 * @return array<string, mixed>|\WP_Error
@@ -675,7 +675,7 @@ final class OutsideServer {
 	/**
 	 * Which application password the app signed in with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string '' when it used none.
 	 */
 	public static function app_id(): string {
@@ -686,7 +686,7 @@ final class OutsideServer {
 	 * What the person called the password the app signed in with, as words only: the app can
 	 * suggest it, and the chat would draw a link or an address written there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id Who it belongs to.
 	 * @return string
 	 */

@@ -25,42 +25,42 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The same settings and schedule as the Plan my week tab, so the two always agree. The person a
  * run acts as is the one passed in, which a caller takes from the logged in user, never from a request.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PlanMyWeekControls {
 
 	/**
 	 * The buttons: plan now, plan overnight, skip the next week, undo that, pause and resume.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ACTIONS = [ 'plan_now', 'plan_overnight', 'skip', 'unskip', 'pause', 'resume' ];
 
 	/**
 	 * A charge warning has to be read on the Plan my week tab first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CODE_CHARGED = 'plan_week_charged';
 
 	/**
 	 * There is no active licence.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CODE_UNLICENSED = 'plan_week_unlicensed';
 
 	/**
 	 * The person may not publish posts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const CODE_FORBIDDEN = 'plan_week_forbidden';
 
 	/**
 	 * Whether a plan would use the allowance that comes with Plume, or null when this Plume AI cannot say.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool|null
 	 */
 	public static function uses_allowance(): ?bool {
@@ -70,7 +70,7 @@ final class PlanMyWeekControls {
 	/**
 	 * Why this person may not start a plan or switch the weekly plan on, or null when they may.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int  $user_id     The person.
 	 * @param bool $seen_charge Whether they pressed the button on a screen that showed the charge warning.
 	 * @return WP_Error|null With a `status` for REST.
@@ -95,7 +95,7 @@ final class PlanMyWeekControls {
 	 * There is something to show while the plan is on, after it was paused here, and while a charge
 	 * warning waits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id The person looking.
 	 * @return array<string,mixed>|null
 	 */
@@ -142,7 +142,7 @@ final class PlanMyWeekControls {
 	 *
 	 * Skip, undo skip and pause need no licence, so nobody is left with a schedule they cannot stop.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $action  One of ACTIONS.
 	 * @param int    $user_id The logged in person, who has already been checked for `manage_options`.
 	 * @return WP_Error|null Why nothing was done, or null when it was.

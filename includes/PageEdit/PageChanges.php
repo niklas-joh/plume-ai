@@ -50,35 +50,35 @@ final class PageChanges {
 	/**
 	 * Most changes taken in one go, so a person can still read through them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_CHANGES = 10;
 
 	/**
 	 * The most changes to a post in one go: each paragraph is a part, so "make it friendlier" takes many.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_POST_CHANGES = 30;
 
 	/**
 	 * The refusal for new writing that holds what writing may not. It is not asked for again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const REFUSED_WRITING = 'plume_page_refused_writing';
 
 	/**
 	 * Longest new words and longest address, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_TEXT_LENGTH = 5000;
 
 	/**
 	 * Longest new picture description, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_ALT_LENGTH = 300;
 
@@ -254,7 +254,7 @@ final class PageChanges {
 	/**
 	 * Why a new section cannot be added or swapped in, before any is built.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string     $op     `add_section` or `swap_section`.
 	 * @param array      $change Change.
 	 * @param array|null $part   The part it names, for a swap.
@@ -293,7 +293,7 @@ final class PageChanges {
 	/**
 	 * Whether another change falls inside a section that is being swapped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int[] $swapped    Sections being swapped.
 	 * @param array $parts      Parts of the page.
 	 * @param int[] $changed    Numbers of the parts whose fields change.
@@ -323,7 +323,7 @@ final class PageChanges {
 	 * The words come from the model, so they are held to the list chat drafts are held to, with
 	 * no picture, comment, shortcode or address that would turn into an embed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $change Change, with `text` in Markdown.
 	 * @param array $parts  Parts of the post.
 	 * @param bool  $locked Whether the post type locks its layout.
@@ -371,7 +371,7 @@ final class PageChanges {
 	/**
 	 * The refusal for more changes, or longer words, than one go takes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $changes Changes.
 	 * @param int   $most    Most changes in one go.
 	 * @return \WP_Error|null Null when they are within the limits.
@@ -402,7 +402,7 @@ final class PageChanges {
 	/**
 	 * The link and picture addresses of a piece of HTML, in order.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $html HTML.
 	 * @return string[]
 	 */
@@ -427,7 +427,7 @@ final class PageChanges {
 	 * two, still shows. With as many as before, each place that differs counts; otherwise what
 	 * is outside the longest run the two have in common, so a new order shows too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string[] $before    Addresses before.
 	 * @param string[] $after     Addresses after.
 	 * @param array    $addresses Lists so far, added to.
@@ -551,7 +551,7 @@ final class PageChanges {
 	/**
 	 * Replace the rows of a table.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $chunks The block's own HTML, changed in place.
 	 * @param array $change Change.
 	 * @return array|\WP_Error The rows that differ.
@@ -947,7 +947,7 @@ final class PageChanges {
 	/**
 	 * Build the new sections, now that their neighbours are known.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $original Content before any change.
 	 * @param string $content  Content with the field changes made.
 	 * @param array  $tree     BlockTree::parse() of that content.
@@ -1082,7 +1082,7 @@ final class PageChanges {
 	 * list item, table row and button is on its own line, the heading first.
 	 *
 	 * @since 2.7.0
-	 * @since NEXT_VERSION Public, so that WordSwap counts words the same way.
+	 * @since 2.8.0 Public, so that WordSwap counts words the same way.
 	 * @param string $content Page content.
 	 * @param array  $node    Block.
 	 * @param int    $limit   Most characters, or 0 for all of them.

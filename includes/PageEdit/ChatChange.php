@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * send the old and new words instead, which are swapped in here without that request. Either
  * way the change is kept for the person to check and apply in the editor.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ChatChange {
 
 	/**
 	 * Work out the change and keep it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id  Page.
 	 * @param array  $messages The chat so far, the person's request last.
 	 * @param string $turn_id  Telemetry ID of the chat turn.
@@ -86,7 +86,7 @@ final class ChatChange {
 	/**
 	 * Whether a kept change can still be applied to the page as it is saved now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page.
 	 * @param array $kept    What was kept.
 	 * @return bool
@@ -107,7 +107,7 @@ final class ChatChange {
 	 * The newest of the chat's changes of this page that is still kept and holds
 	 * something. A reply that changed nothing is kept too, for its answer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page.
 	 * @param array $earlier IDs, newest first.
 	 * @return array{0: string, 1: array<string, mixed>|null} Its ID and what was kept.
@@ -126,7 +126,7 @@ final class ChatChange {
 	/**
 	 * The latest request, and up to two exchanges before it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array{role: string, content: mixed}> $messages Chat messages.
 	 * @return array{0: string, 1: array<int, array{asked: string, answered: string}>}
 	 */

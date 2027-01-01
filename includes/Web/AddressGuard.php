@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * and lets some private ranges through. This looks up both kinds of address once, refuses the name if
  * any of them is not public, and hands back the address the request is then pinned to.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class AddressGuard {
 
@@ -67,7 +67,7 @@ final class AddressGuard {
 	/**
 	 * Use another name look-up, for tests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param callable|null $resolver The look-up, or null for the real one.
 	 */
@@ -78,7 +78,7 @@ final class AddressGuard {
 	/**
 	 * A host in the one form used for the look-up, the pin and the request, or '' for one that is not asked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $host The host as written in the address.
 	 */
@@ -106,7 +106,7 @@ final class AddressGuard {
 	/**
 	 * Whether a visitor out on the internet could never open this host, so there is no need to ask.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $host A normalised host.
 	 */
@@ -121,7 +121,7 @@ final class AddressGuard {
 	/**
 	 * Look a host up.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $host A normalised host.
 	 * @return array{found: string, ip: string} `found` is `public`, `private`, `none` or `failed`, and `ip`
@@ -160,7 +160,7 @@ final class AddressGuard {
 	/**
 	 * Whether an address is on the public internet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $ip An IPv4 or IPv6 address.
 	 */

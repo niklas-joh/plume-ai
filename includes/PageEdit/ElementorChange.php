@@ -24,28 +24,28 @@ use Plume\Tiers\TierManager;
  * the saved page, and kept as a list of new values. Nothing from it goes back to the chat's
  * model, and every refusal that does not need the model comes before it is asked.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ElementorChange {
 
 	/**
 	 * How long a change can still be published.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const LIFETIME = DAY_IN_SECONDS;
 
 	/**
 	 * Most tokens of an answer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_TOKENS = 8192;
 
 	/**
 	 * Work out a change and keep it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int        $post_id  Page.
 	 * @param string     $request  What the person asked for.
 	 * @param array      $history  Earlier exchanges, each with `asked` and `answered`.
@@ -103,7 +103,7 @@ final class ElementorChange {
 	/**
 	 * The page as numbered parts. Writes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return array{title: string, version: string, parts: array, changes_format: array}|\WP_Error
 	 */
@@ -127,7 +127,7 @@ final class ElementorChange {
 	 * published. An address off this site that the page does not already link to starts switched
 	 * off, since no request of a person's is here to have typed it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $post_id Page.
 	 * @param string $version As read() gave it.
 	 * @param array  $input   The changes, shaped as `changes_format`.
@@ -169,7 +169,7 @@ final class ElementorChange {
 	/**
 	 * The chat's reply beside the card. It never says anything is live, because nothing is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array  $prepared As prepare() gave it.
 	 * @param string $title    The page's title.
 	 * @return string
@@ -190,7 +190,7 @@ final class ElementorChange {
 	/**
 	 * The page's elements with the ticked changes in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int   $post_id Page.
 	 * @param array $kept    The kept change.
 	 * @return array<mixed>
@@ -207,7 +207,7 @@ final class ElementorChange {
 	/**
 	 * What a kept change would do, for the person to see.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $kept The kept change.
 	 * @return array{answer: string, lines: array<int, array{part: string, label: string, after: string, opens: string, off: bool}>, removed: string[], replaces: bool}
 	 *         `removed` lists addresses the ticked changes take off the page. `replaces` says this
@@ -287,7 +287,7 @@ final class ElementorChange {
 	 * `waiting` to be published while the page is as it was prepared on, `published` with the page still as Plume left it, `stale` when
 	 * older unsaved work is in the way, and `gone` otherwise.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $page   Page.
 	 * @param string   $change ID of the change. Empty when none was made.
 	 * @return array<string, mixed>
@@ -424,7 +424,7 @@ final class ElementorChange {
 	/**
 	 * Why a change to this page could not be published, found before anything is asked of anyone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post     Page.
 	 * @param array    $elements The page's elements.
 	 * @return \WP_Error|null
@@ -450,7 +450,7 @@ final class ElementorChange {
 	/**
 	 * The page's parts and boxes, numbered as a change names them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $elements The page's elements.
 	 * @return array
 	 */
@@ -461,7 +461,7 @@ final class ElementorChange {
 	/**
 	 * A checked change as it is kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array  $result      `lines`, `answer` and `replaces`.
 	 * @param array  $parts       Parts it was checked against.
 	 * @param string $fingerprint Of the page it was worked out on.
@@ -512,7 +512,7 @@ final class ElementorChange {
 	/**
 	 * A part as the model is told it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $part Part.
 	 * @return array<string, mixed>
 	 */
@@ -549,7 +549,7 @@ final class ElementorChange {
 	 * The lines a proposed list of changes comes to, or why it cannot be taken.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array  $input    The tool's arguments.
 	 * @param array  $parts    Parts the model was given.
 	 * @param array  $elements The page's elements.

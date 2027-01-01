@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The Freemius SDK fills that window from readme.txt, which holds captions but no picture files, so
  * the pictures ship with the plugin.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DetailsScreenshots {
 
@@ -31,7 +31,7 @@ final class DetailsScreenshots {
 	/**
 	 * Hook into the details window.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -42,7 +42,7 @@ final class DetailsScreenshots {
 	/**
 	 * Add the Screenshots tab, straight after the Description.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed  $result The plugin information so far: an object, or false.
 	 * @param string $action The plugins_api action.
 	 * @param mixed  $args   The plugins_api arguments.
@@ -80,7 +80,7 @@ final class DetailsScreenshots {
 	/**
 	 * The pictures and what each one shows.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, string> File name to caption.
 	 */
 	public static function pictures(): array {

@@ -62,7 +62,7 @@ final class ImageMetadata {
 	 * is rotated by the image editor first.
 	 *
 	 * @since 2.7.0
-	 * @since NEXT_VERSION Moved from SeoImagePayload, for BackgroundRemoval too.
+	 * @since 2.8.0 Moved from SeoImagePayload, for BackgroundRemoval too.
 	 * @param string $path Absolute path of the image.
 	 * @param string $mime MIME type of the image.
 	 * @return bool

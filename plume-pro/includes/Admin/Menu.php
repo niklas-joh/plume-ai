@@ -37,7 +37,7 @@ final class Menu {
 	/**
 	 * Pages without a menu entry, and the entry to highlight while each is open.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const UNLISTED = [
 		'plume-activity'       => 'plume-calendar',
@@ -83,7 +83,7 @@ final class Menu {
 	 *
 	 * This late, WordPress has already checked who may open them, so the pages keep working.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string|null $submenu_file The submenu file WordPress will highlight.
 	 * @return string|null
 	 */

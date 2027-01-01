@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Offering the tool, running it, showing the card and making the page all ask here.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageCreation {
 
@@ -36,14 +36,14 @@ final class PageCreation {
 	 * What follows "a" or "another" up to the word "page". No word that would point at a page that
 	 * already exists, or at something other than a page: "a change to my page", "a post about a page".
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const PAGE_WORDS = '(?:a|an|another)\s+(?:(?!(?:to|on|in|of|from|for|with|and|the|my|our|this|that|post|article|change|edit|update)\b)[\p{L}\p{N}\'’-]+\s+){0,3}?page(?=\s*(?:$|[.,!?:;]|(?:for|about|with|that|which|where|so|on|to|called|named|titled|and)\b))';
 
 	/**
 	 * Why this person cannot make a page from chat right now, or null when they can.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id The person the page would belong to.
 	 * @return string|null One of the codes of this class, or a ToolRegistry reason for a site setting.
 	 */
@@ -53,7 +53,7 @@ final class PageCreation {
 		 *
 		 * Return false to switch the feature off.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $enabled Default true.
 		 */
 		if ( ! \apply_filters( 'plume_page_creation_enabled', true ) ) {
@@ -83,7 +83,7 @@ final class PageCreation {
 	 * Narrow on purpose. It only saves a person a paid message when this site cannot take the page
 	 * anyway; every other wording goes to the model, which is told the same thing by its tools.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $message What the person typed.
 	 * @return bool
 	 */
@@ -98,7 +98,7 @@ final class PageCreation {
 	/**
 	 * What a person is told when a page cannot be made.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $code A value refusal() returned.
 	 * @return string
 	 */

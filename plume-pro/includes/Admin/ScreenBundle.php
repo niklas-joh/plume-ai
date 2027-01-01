@@ -16,14 +16,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Enqueues the script and style a screen has built under `assets/build/`.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ScreenBundle {
 
 	/**
 	 * Enqueue a screen's script, its translations and data, and its style.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string               $handle       Handle of both the script and the style.
 	 * @param string               $folder       Folder under `assets/build/`, a literal in the code and never request data.
 	 * @param array<string, mixed> $data         What the script reads as `plumeData`, empty for none.

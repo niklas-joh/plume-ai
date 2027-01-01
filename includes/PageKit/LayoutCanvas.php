@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws the parts an add-on arranges, with the same helpers, sizes and colours as the looks.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class LayoutCanvas implements SectionCanvas {
 
@@ -55,7 +55,7 @@ final class LayoutCanvas implements SectionCanvas {
 	/**
 	 * Set up the canvas.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param SectionKit           $kit     The look.
 	 * @param array<string, mixed> $section A checked section.
 	 * @param int                  $level   Level of the section's own heading.
@@ -69,7 +69,7 @@ final class LayoutCanvas implements SectionCanvas {
 	/**
 	 * Whether the layout asked for a narrow column.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public function is_narrow(): bool {

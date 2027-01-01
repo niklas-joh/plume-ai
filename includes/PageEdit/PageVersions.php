@@ -19,14 +19,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * BeforeCopies decides where the content lives: a WordPress revision where the site keeps
  * them all, private meta otherwise. Nothing here checks permissions: the caller does.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageVersions {
 
 	/**
 	 * Keep the saved page, unless the newest copy already holds it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return array|null|false The copy made now; null when none was needed; false when it could not be kept.
 	 */
@@ -53,7 +53,7 @@ final class PageVersions {
 	/**
 	 * What can be put back: the newest copy, when the saved page differs from it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page.
 	 * @return string|null
 	 */
@@ -66,7 +66,7 @@ final class PageVersions {
 	/**
 	 * The content of the newest copy.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return string|null
 	 */

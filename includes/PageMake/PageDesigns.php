@@ -21,35 +21,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * who makes pages. Pages keep a copy of the settings they were drawn with, so changing or deleting
  * a design here changes no page.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageDesigns {
 
 	/**
 	 * Option holding the designs, by ID.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const OPTION = 'plume_page_designs';
 
 	/**
 	 * A safeguard for the option's size.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MOST = 50;
 
 	/**
 	 * Longest name, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const NAME_LENGTH = 40;
 
 	/**
 	 * What a saved design's ID looks like.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ID_PATTERN = 'd[a-z0-9]{10}';
 
@@ -58,7 +58,7 @@ final class PageDesigns {
 	/**
 	 * The saved designs, in the order they were first saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, array{name: string, style: string, colour: string, corners: string, spacing: string, headings: string}>
 	 */
 	public static function all(): array {
@@ -76,7 +76,7 @@ final class PageDesigns {
 	/**
 	 * Save a new design.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                $name  What to call it.
 	 * @param array<string, string> $input Its settings.
 	 * @return string|\WP_Error Its ID, or why it was not saved.
@@ -107,7 +107,7 @@ final class PageDesigns {
 	/**
 	 * Change a saved design's name and settings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                $id    The design.
 	 * @param string                $name  What to call it.
 	 * @param array<string, string> $input Its settings.
@@ -133,7 +133,7 @@ final class PageDesigns {
 	/**
 	 * Delete a saved design. Deleting one already gone is not an error.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id The design.
 	 * @return string|\WP_Error Its ID, or why it was not deleted.
 	 */
@@ -150,7 +150,7 @@ final class PageDesigns {
 	/**
 	 * The answer for a design that is no longer there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_Error
 	 */
 	public static function gone(): \WP_Error {

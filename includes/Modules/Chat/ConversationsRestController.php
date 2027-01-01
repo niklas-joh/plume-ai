@@ -144,7 +144,7 @@ class ConversationsRestController {
 	 * The editor asks only once its chat is on screen, in a request of its own, because working
 	 * out who answers can wait on a remote service and the post must not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return \WP_REST_Response
 	 */
 	public function get_chat_screen(): \WP_REST_Response {
@@ -156,7 +156,7 @@ class ConversationsRestController {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Filters by post_id when given.
-	 * @since NEXT_VERSION Each row carries the post it is about.
+	 * @since 2.8.0 Each row carries the post it is about.
 	 * @param \WP_REST_Request $request Incoming REST request; optional `post_id`.
 	 * @return \WP_REST_Response
 	 */
@@ -213,7 +213,7 @@ class ConversationsRestController {
 	 * @since 2.3.0 Assistant rows carry post_actions, rebuilt from the stored meta for
 	 *                     the current user; the raw meta column is never returned.
 	 * @since 2.6.0 Assistant rows carry steps (tool calls with labels), rebuilt from the stored meta.
-	 * @since NEXT_VERSION User rows carry the request_id they were sent with, if any.
+	 * @since 2.8.0 User rows carry the request_id they were sent with, if any.
 	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
 	 * @return \WP_REST_Response 200 with the conversation's messages; 403 if the conversation
 	 *                           is not owned by the caller.

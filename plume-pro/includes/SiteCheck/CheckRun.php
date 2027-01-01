@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * ones again a minute later, and lists the pages without a search description. Each step does a few
  * seconds of it and keeps its place, so closing the screen changes nothing.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class CheckRun implements LongRun {
 
@@ -48,7 +48,7 @@ final class CheckRun implements LongRun {
 	/**
 	 * The right the run needs, which is read again before every step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public function capability(): string {
 		return 'edit_others_pages';
@@ -57,7 +57,7 @@ final class CheckRun implements LongRun {
 	/**
 	 * A large site takes more steps than a skill that writes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public function max_steps(): int {
 		return self::MAX_STEPS;
@@ -66,7 +66,7 @@ final class CheckRun implements LongRun {
 	/**
 	 * Do one step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param RunContext $context The run.
 	 */
@@ -562,7 +562,7 @@ final class CheckRun implements LongRun {
 	/**
 	 * What a written description depends on: the page's words and its title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param \WP_Post $post The page.
 	 */

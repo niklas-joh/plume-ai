@@ -20,21 +20,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * signed-in person's review stands, with every ticked change drawn and nothing saved. With
  * `plume_today=1` it shows the page as it is. The words come only from the stored review.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WordsPreview {
 
 	/**
 	 * Query argument naming the item.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const QUERY = 'plume_pro_site_words';
 
 	/**
 	 * Address of the frame, without the item and the ticks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $review_id Review.
 	 * @return string
 	 */
@@ -46,7 +46,7 @@ final class WordsPreview {
 	 * Turn a request for a preview into the page. Any other request, and one from anyone else, is
 	 * left alone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP $wp The request.
 	 * @return void
 	 */
@@ -75,7 +75,7 @@ final class WordsPreview {
 	/**
 	 * What Content::show() is given for the ticked places.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $review Review.
 	 * @param string[]             $ticks  Place keys.
 	 * @return array<string, mixed> `items`, `site_title`, `tagline` and `widgets`, as far as any.

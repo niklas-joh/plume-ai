@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * that an email or phone link adds what it leads to. Tags are read one by one, so that markup
  * WordPress's full HTML reader does not support does not stop it.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageWords {
 
@@ -47,7 +47,7 @@ final class PageWords {
 	/**
 	 * The words of a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 *
 	 * @param string $html The page, as UTF-8.
 	 * @return string One line for each block, list item or row.

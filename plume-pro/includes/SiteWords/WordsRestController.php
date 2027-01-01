@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Only `find` takes words from the screen. The others take place keys, ticks and the version the
  * person saw, never positions or text.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class WordsRestController {
 
@@ -33,7 +33,7 @@ final class WordsRestController {
 	/**
 	 * Add the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -139,7 +139,7 @@ final class WordsRestController {
 	/**
 	 * Whether this person may see and put back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function may_look(): bool {
@@ -149,7 +149,7 @@ final class WordsRestController {
 	/**
 	 * Whether this person may look for and change something new.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool|WP_Error
 	 */
 	public static function may_begin(): bool|WP_Error {
@@ -164,7 +164,7 @@ final class WordsRestController {
 	/**
 	 * GET: the view.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_REST_Response
 	 */
 	public static function current(): WP_REST_Response {
@@ -174,7 +174,7 @@ final class WordsRestController {
 	/**
 	 * Look for a detail.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -185,7 +185,7 @@ final class WordsRestController {
 	/**
 	 * Check the next sentences.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -196,7 +196,7 @@ final class WordsRestController {
 	/**
 	 * Change the ticked places.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -207,7 +207,7 @@ final class WordsRestController {
 	/**
 	 * Tick a place the person changed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -218,7 +218,7 @@ final class WordsRestController {
 	/**
 	 * Put a change back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -229,7 +229,7 @@ final class WordsRestController {
 	/**
 	 * Drop the open review.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function forget(): WP_REST_Response|WP_Error {

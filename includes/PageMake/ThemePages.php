@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * What a theme has no per page setting for, such as turning its title off or giving the sections
  * room, is done while a made page is shown.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class ThemePages {
 
 	/**
 	 * Block themes with a page template that hides the title, and that template's name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const NO_TITLE_TEMPLATES = [
 		'twentytwentyfive' => 'page-no-title',
@@ -43,7 +43,7 @@ final class ThemePages {
 	 * Classic themes. `shows_title` is false when the settings, or `hide_title()`, take the theme's
 	 * title away. `fit_page()` gives some of them room that they have no setting for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const SETTINGS = [
 		'astra'           => [
@@ -158,7 +158,7 @@ final class ThemePages {
 	/**
 	 * Listen for made pages being shown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -171,7 +171,7 @@ final class ThemePages {
 	/**
 	 * Print `readable_css()` on a view of a page that holds sections Plume drew.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function keep_readable(): void {
@@ -186,7 +186,7 @@ final class ThemePages {
 	/**
 	 * The same rules for the block editor, when the page being edited holds sections Plume drew.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>     $settings Editor settings.
 	 * @param \WP_Block_Editor_Context $context  What is being edited.
 	 * @return array<string, mixed>
@@ -209,7 +209,7 @@ final class ThemePages {
 	 * and the section's colours kept on themes whose own colours win. They change only how a page is
 	 * shown, never what is saved in it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param bool $light Whether the page was drawn with no dark background.
 	 * @return string Rules.
 	 */
@@ -301,7 +301,7 @@ final class ThemePages {
 	 * keep the theme's colours. Each rule weighs no more than a theme's rule for headings or links,
 	 * so the colours of a section still win.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $page   What holds the page.
 	 * @param string $within What the headings and links sit in.
 	 * @return string Rules, or '' on a theme that is light already.
@@ -320,7 +320,7 @@ final class ThemePages {
 	/**
 	 * Whether a page holds sections Plume drew: one it made, or any with a section added to it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page or post.
 	 * @return bool
 	 */
@@ -332,7 +332,7 @@ final class ThemePages {
 	 * Whether PageMaker::META says Plume made the page. A change asked for in chat notes details
 	 * to check on any page, so the value alone does not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $meta The stored value.
 	 * @return bool
 	 */
@@ -343,7 +343,7 @@ final class ThemePages {
 	/**
 	 * Give a made page's sections and forms the room the theme would not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function fit_page(): void {
@@ -370,7 +370,7 @@ final class ThemePages {
 	/**
 	 * Twenty Twenty-One holds a section's columns to its narrow reading width, which squeezes them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string Rules that give the columns the theme's wide width, or '' on any other theme.
 	 */
 	public static function columns_css(): string {
@@ -385,7 +385,7 @@ final class ThemePages {
 	 *
 	 * Each hook belongs to one theme and does nothing on the others.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function hide_title(): void {
@@ -450,7 +450,7 @@ final class ThemePages {
 	/**
 	 * The made page being viewed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed>|null $meta Receives PageMaker::META for the page when non-null is returned.
 	 * @return \WP_Post|null Null for any other view, for the card other sites embed, and for a page
 	 *                       still behind its password.
@@ -468,7 +468,7 @@ final class ThemePages {
 	/**
 	 * The active theme and, for a child theme, its parent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	private static function active_themes(): array {
@@ -478,7 +478,7 @@ final class ThemePages {
 	/**
 	 * Print a few style rules on this view, after the theme's.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $css Rules.
 	 * @return void
 	 */
@@ -498,7 +498,7 @@ final class ThemePages {
 	 * Leave the page's main title empty, so that the theme prints no heading for it. Only that one
 	 * time: menus and the browser tab keep the title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $page_id The page being viewed.
 	 * @return void
 	 */
@@ -532,7 +532,7 @@ final class ThemePages {
 	/**
 	 * The page template Plume adds for a page without the theme's header and footer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const BARE_TEMPLATE = 'plume-no-header-footer';
 
@@ -540,7 +540,7 @@ final class ThemePages {
 	 * Whether this person can have a page without the theme's header and footer. It takes a block
 	 * theme, and the right the Site Editor asks for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $user_id The person.
 	 * @return bool
 	 */
@@ -551,7 +551,7 @@ final class ThemePages {
 	/**
 	 * Whether a page uses that template.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Page.
 	 * @return bool
 	 */
@@ -563,7 +563,7 @@ final class ThemePages {
 	 * Make sure the theme has the template. It is saved as the Site Editor saves one, so it stays
 	 * without Plume. One already there is left as its owner has it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool False when it could not be saved.
 	 */
 	public static function add_bare_template(): bool {
@@ -587,7 +587,7 @@ final class ThemePages {
 	/**
 	 * What to do for a new page on the active theme.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param bool $bare Whether the page goes without the theme's header and footer.
 	 * @return array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>}
 	 */
@@ -635,7 +635,7 @@ final class ThemePages {
 	/**
 	 * The settings for_page() stands for, as they are stored on a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>} $theme From for_page().
 	 * @return array<string, string|array<string, string>> Meta key => value.
 	 */
@@ -647,7 +647,7 @@ final class ThemePages {
 	 * What the model writing a whole page is told about the page title. Without it, a theme that
 	 * shows the title gets an opening heading that says the same words again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string The instruction, or '' where the theme shows no title and the first section's
 	 *                heading is the only one.
 	 */
@@ -662,7 +662,7 @@ final class ThemePages {
 	 * asked to remove a title that shows twice, it can neither tell where the other one comes
 	 * from nor say that no change to the page removes it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post Page or post being changed.
 	 * @return string The instruction, or '' unless Plume made this page on a theme whose title it
 	 *                could not turn off, and no other template was chosen since.
@@ -683,7 +683,7 @@ final class ThemePages {
 	 * The settings of meta_of() as they are written over what a page holds. A theme that keeps all
 	 * of a page's choices in one value gets only its own keys changed there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, string|array<string, string>> $meta   From meta_of().
 	 * @param array<string, mixed>                        $stored Meta key => what the page holds.
 	 * @return array<string, mixed>
@@ -701,7 +701,7 @@ final class ThemePages {
 	/**
 	 * Every meta key that meta_of() can give, on any theme.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	public static function meta_keys(): array {
@@ -716,7 +716,7 @@ final class ThemePages {
 	/**
 	 * Whether a block theme's page template holds the title block.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $stylesheet Theme.
 	 * @return bool True when it does, or when no template can be read: two headings are a smaller
 	 *              fault than none.
@@ -735,7 +735,7 @@ final class ThemePages {
 	/**
 	 * Look for the title block, through patterns and template parts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
 	 * @param int                              $depth  How many patterns and parts deep.
 	 * @return bool

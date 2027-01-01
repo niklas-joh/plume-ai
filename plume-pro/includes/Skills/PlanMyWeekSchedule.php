@@ -102,7 +102,7 @@ final class PlanMyWeekSchedule {
 	/**
 	 * When the waiting weekly event is due, or null when none waits for a later time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return int|null Unix time.
 	 */
 	public static function pending(): ?int {

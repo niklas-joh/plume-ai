@@ -26,35 +26,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Pages are kept by name, `p1` onwards. A name is given once and a page is never removed, only
  * unticked, so that links by name stay true.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class SitePlan {
 
 	/**
 	 * Most pages the AI may plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_PAGES = 8;
 
 	/**
 	 * Most pages a set-up holds, with those added by answers and by the person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_STORED = 10;
 
 	/**
 	 * Most questions the AI may pick.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_QUESTIONS = 3;
 
 	/**
 	 * Pages the site is not given, whatever the AI says: their words are a matter of law.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const NOT_PLANNED = '/\b(privacy|cookies?|gdpr|disclaimer|impressum|imprint|datenschutz)\b|\bterms (and|&|of)\b|\blegal notice\b/iu';
 
@@ -64,7 +64,7 @@ final class SitePlan {
 	 * The sentence is kept and the request claimed under the lock, the AI is asked outside it, and
 	 * the answer is kept only if the claim is still there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int    $user_id  The person. The signed-in one.
 	 * @param string $sentence What the business is, in their words.
 	 * @return array{refusal: array{code: string, message: string, url: string}|null}|WP_Error `refusal` says
@@ -161,7 +161,7 @@ final class SitePlan {
 	/**
 	 * The question for the AI, as Pages::ask() takes it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string        $sentence What the business is.
 	 * @param string[]|null $titles   On a site with pages, the titles of those that can be written again.
 	 * @return array<string, mixed>
@@ -237,7 +237,7 @@ final class SitePlan {
 	/**
 	 * The AI's answer, cut down to what may be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<mixed> $answer What the AI sent.
 	 * @return array{business: string, summary: string, questions: string[], pages: array<int, array{kind: string, title: string, purpose: string}>}|WP_Error
 	 *         An error, in English for the AI, when there is no page to use.
@@ -287,7 +287,7 @@ final class SitePlan {
 	/**
 	 * The plan used when the AI gives nothing usable, so that the set-up goes on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array{business: string, summary: string, questions: string[], pages: array<int, array{kind: string, title: string, purpose: string}>}
 	 */
 	public static function fallback(): array {
@@ -307,7 +307,7 @@ final class SitePlan {
 	/**
 	 * Add a page under the next free name. Nothing is added once the set-up is full.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup   Set-up.
 	 * @param string               $kind    Kind of page.
 	 * @param string               $title   Title.
@@ -348,7 +348,7 @@ final class SitePlan {
 	 * Which pages are wanted, after the answers or the ticks have changed. Worked out afresh each
 	 * time, so that a changed answer undoes its rule. A tick made by hand wins, and Home stays.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $setup Set-up.
 	 * @return array<string, mixed> The set-up.
 	 */
@@ -379,7 +379,7 @@ final class SitePlan {
 	/**
 	 * The pages in the order of the site: Home, the others as they came, Contact.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, array<string, mixed>> $pages Name => page.
 	 * @return array<string, array<string, mixed>>
 	 */
@@ -429,7 +429,7 @@ final class SitePlan {
 	/**
 	 * One line of plain words, short enough.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $value  What was sent.
 	 * @param int   $length Most characters.
 	 * @return string

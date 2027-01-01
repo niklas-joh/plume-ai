@@ -27,28 +27,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is a list of `[at, old, new]` in the stored field and `parts` is a list of `{t}` and `{o, n}` to
  * show.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class Finder {
 
 	/**
 	 * Most posts and pictures read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_TEXTS = 5000;
 
 	/**
 	 * Most places kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_PLACES = 200;
 
 	/**
 	 * Longest sentence the AI may write again, in bytes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_SENTENCE = 600;
 
@@ -95,7 +95,7 @@ final class Finder {
 	/**
 	 * A search for one change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param Matcher $matcher What to look for.
 	 */
 	public function __construct( private Matcher $matcher ) {
@@ -105,7 +105,7 @@ final class Finder {
 	/**
 	 * Search the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, mixed> `items`, `places`, `read` and `hidden`.
 	 */
 	public function run(): array {
@@ -125,7 +125,7 @@ final class Finder {
 	/**
 	 * Whether a post still holds the old detail anywhere in its words.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param WP_Post $post Post.
 	 * @return bool
 	 */
@@ -140,7 +140,7 @@ final class Finder {
 	/**
 	 * The details of one kind written on the site, the most used first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $kind One of Fact::KINDS.
 	 * @return string[] At most five.
 	 */

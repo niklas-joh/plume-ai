@@ -29,21 +29,21 @@ use Plume\Tiers\CreditStatus;
  * each look-up once, must answer with the answer tool, and gets one more try when that
  * answer cannot be taken. Every failure says what it cost.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageModelCall {
 
 	/**
 	 * Most calls to the model for one request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const MAX_CALLS = 3;
 
 	/**
 	 * The provider and model that chat would use, when it can run tools.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param ProviderFactory $factory Provider factory.
 	 * @param string          $tier    Current site tier slug.
 	 * @param bool            $default_model Whether to use the usual model, not the one chat is set to.
@@ -70,7 +70,7 @@ final class PageModelCall {
 	/**
 	 * Ask, run the look-ups, and check the answer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array    $choice   From choose().
 	 * @param array    $request  `system`, `message`, `tools`, `answer` (the answer tool's name), `metadata`,
 	 *                           and optionally `lookups` (tool name => callable of its arguments),
@@ -165,7 +165,7 @@ final class PageModelCall {
 	/**
 	 * A failure after the model was asked, with what it cost.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $code    Error code.
 	 * @param string $message Message for the person.
 	 * @param int    $status  HTTP status.

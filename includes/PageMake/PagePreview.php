@@ -19,21 +19,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A whole HTML document for a sandboxed frame: the kit's blocks with WordPress's block styles and the
  * styles the theme gives a page. Nothing is saved, no shortcode runs and no AI is called.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PagePreview {
 
 	/**
 	 * ID of the page that stands in while the theme prints its styles, far above what a site reaches.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const STAND_IN_ID = 1999999999;
 
 	/**
 	 * The document, or null when the list can no longer be built.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string, mixed> $lookup A list from PageList.
 	 * @param string               $look   One of PageLooks::ids().
 	 * @return string|null
@@ -52,7 +52,7 @@ final class PagePreview {
 	/**
 	 * The document for content the kit built.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $content     Block markup.
 	 * @param bool   $shows_title Whether the theme prints the page title above it.
 	 * @param string $title       Page title.
@@ -106,7 +106,7 @@ final class PagePreview {
 	 * A theme chooses them from the page being viewed, so for this one call a page that is saved
 	 * nowhere takes that place, with the settings a new page gets.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string                                      $title Page title.
 	 * @param array<string, string|array<string, string>> $meta Page meta from ThemePages::for_page().
 	 * @return array{styles: string, classes: string[]} Both empty when the theme fails to give them.
@@ -183,7 +183,7 @@ final class PagePreview {
 	/**
 	 * Prevents a closing style tag inside CSS from escaping the surrounding block.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $css Raw CSS.
 	 * @return string
 	 */

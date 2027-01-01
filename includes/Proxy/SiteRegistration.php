@@ -88,7 +88,7 @@ class SiteRegistration {
 	 * Token of a site that connected for photo background removal only (connect_photos()).
 	 * Nothing but that feature reads it, so the site's choice of how it writes is unchanged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const OPTION_PHOTO_TOKEN = 'plume_photo_token';
 
@@ -97,7 +97,7 @@ class SiteRegistration {
 	 * which would mark the site as using Plume credits (Connection::adopt_existing()), and
 	 * copied there if the site later does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const OPTION_PHOTO_SECRET = 'plume_photo_secret';
 
@@ -123,7 +123,7 @@ class SiteRegistration {
 	 * The token to remove photo backgrounds with: the site's own where it has one, else the
 	 * one from connect_photos().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string Token, or empty string when the site has not connected.
 	 */
 	public static function get_photo_token(): string {
@@ -137,7 +137,7 @@ class SiteRegistration {
 	/**
 	 * Drop a photo token the service no longer accepts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function forget_photo_token(): void {
@@ -150,7 +150,7 @@ class SiteRegistration {
 	 * It sends the site address, so the only caller is the request in which an administrator
 	 * chose to connect. It leaves the chosen route, the plan and the site token alone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return WP_Error|null Null when connected, otherwise the reason it is not.
 	 */
 	public static function connect_photos(): ?WP_Error {
@@ -177,7 +177,7 @@ class SiteRegistration {
 	 * Registering at shutdown keeps the caller from waiting for it, so the current request
 	 * still fails and the next one uses the new token.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public static function forget_token(): void {
@@ -317,7 +317,7 @@ class SiteRegistration {
 	 * token from the Worker, stores it as a transient so the Worker callback
 	 * can verify it, then sends the challenge alongside the site URL.
 	 *
-	 * @since NEXT_VERSION Taken out of register().
+	 * @since 2.8.0 Taken out of register().
 	 * @return array<string, mixed>|WP_Error The Worker's answer, with a `token`, or a WP_Error.
 	 */
 	private static function handshake(): array|WP_Error {

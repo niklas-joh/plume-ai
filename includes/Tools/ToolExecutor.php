@@ -38,7 +38,7 @@ class ToolExecutor {
 	 *
 	 * Short, so it costs little and is hard to copy wrongly.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var int
 	 */
 	public const READ_VERSION_LENGTH = 8;
@@ -46,7 +46,7 @@ class ToolExecutor {
 	/**
 	 * What another AI app is told about a page that is not rewritten as a whole.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var string
 	 */
 	public const OUTSIDE_PAGE_NOTE = 'This page is not changed with plume-plan-update. Read it with plume-get-page-parts and propose changes to its parts with plume-propose-page-changes.';
@@ -64,7 +64,7 @@ class ToolExecutor {
 	 *
 	 * While this holds, a change waits on its card for the person to look at.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var bool
 	 */
 	private bool $read_others = false;
@@ -72,7 +72,7 @@ class ToolExecutor {
 	/**
 	 * The open post whose changes are made in the editor this turn, or 0.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var int
 	 */
 	private int $changes_post = 0;
@@ -82,7 +82,7 @@ class ToolExecutor {
 	 *
 	 * Its changes always wait for a person, and are never offered "Always allow".
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @var bool
 	 */
 	private bool $outside = false;
@@ -104,7 +104,7 @@ class ToolExecutor {
 	/**
 	 * Begin a chat turn.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post|null $open_post Post open in the editor, whose title the model is told, or null.
 	 * @param int           $user_id   WordPress user ID of the person chatting.
 	 * @param bool          $earlier   Whether an earlier message of the same chat read someone else's writing.
@@ -122,7 +122,7 @@ class ToolExecutor {
 	 *
 	 * What it sends is someone else's writing, so every change waits for a person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return void
 	 */
 	public function start_outside(): void {
@@ -134,7 +134,7 @@ class ToolExecutor {
 	/**
 	 * Whether this turn, or an earlier one of its chat, read someone else's writing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public function has_read_others(): bool {
@@ -201,7 +201,7 @@ class ToolExecutor {
 	/**
 	 * Whether a result of a tool that reads writing holds any by someone else.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<string,mixed> $result  The tool's result.
 	 * @param int                 $user_id WordPress user ID of the person chatting.
 	 * @return bool True also when it cannot be told whose the writing is.
@@ -247,7 +247,7 @@ class ToolExecutor {
 	 * Whether a post holds writing that is not the person's: another author's, or words Plume
 	 * wrote from another website.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param object $post    The post.
 	 * @param int    $user_id WordPress user ID of the person chatting.
 	 * @return bool
@@ -259,7 +259,7 @@ class ToolExecutor {
 	/**
 	 * Whether a post has a block that fills itself with writing kept elsewhere.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id The post.
 	 * @return bool
 	 */
@@ -382,7 +382,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Access is decided by read_post (and edit_post for password-protected posts).
-	 * @since NEXT_VERSION With `for_edit`, returns the stored content as numbered blocks and a
+	 * @since 2.8.0 With `for_edit`, returns the stored content as numbered blocks and a
 	 *                     `base_version`; this needs edit_post.
 	 * @param array $args    Tool arguments from the AI provider.
 	 * @param int   $user_id WordPress user ID performing the call.
@@ -462,7 +462,7 @@ class ToolExecutor {
 	/**
 	 * Whether plan_update would only hand the change to an editor, and store no plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $args    Arguments of the call.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return bool
@@ -477,7 +477,7 @@ class ToolExecutor {
 	/**
 	 * Whether this is the post or page open beside the chat, where changes are made in the editor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param int $post_id Post or page.
 	 * @return bool
 	 */
@@ -490,7 +490,7 @@ class ToolExecutor {
 	 *
 	 * The model is made to send `new_title`, so it may send the current title back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $args Arguments of the call.
 	 * @return string
 	 */
@@ -505,7 +505,7 @@ class ToolExecutor {
 	/**
 	 * Whether a call asks for a new title, status or other field.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $args Arguments of the call.
 	 * @return bool
 	 */
@@ -520,7 +520,7 @@ class ToolExecutor {
 	 *
 	 * For a post, a new title, status or other field is left to the plan and its card, as before.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $args    Arguments of the call.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return bool
@@ -534,7 +534,7 @@ class ToolExecutor {
 	/**
 	 * Whether a change to this page can be offered in the page editor instead.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post    Page.
 	 * @param int      $user_id WordPress user ID performing the call.
 	 * @return bool
@@ -548,7 +548,7 @@ class ToolExecutor {
 	 * would replace a design, or a person asked in chat or another AI app asks. Used on reading
 	 * and on planning, so the two agree.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string|null $refusal Result of LayoutGuard::refusal(), or null when the user cannot edit.
 	 * @return bool
 	 */
@@ -559,7 +559,7 @@ class ToolExecutor {
 	/**
 	 * Whether the call carries what a person typed in the chat. Background runs and other software do not.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	private static function from_chat(): bool {
@@ -569,7 +569,7 @@ class ToolExecutor {
 	/**
 	 * What the model is told on reading a page that is changed as a page. In English, as all it is told.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post $post    Page.
 	 * @param int      $user_id WordPress user ID performing the call.
 	 * @return string
@@ -642,7 +642,7 @@ class ToolExecutor {
 	 * Retrieve the published pages, and apart from them the unpublished ones the person may read.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Unpublished pages are listed too, without a link.
+	 * @since 2.8.0 Unpublished pages are listed too, without a link.
 	 * @param array $args    Tool arguments from the AI provider.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
@@ -859,7 +859,7 @@ class ToolExecutor {
 	 * output budget with the short fields, but that saved only about 150 words, and the limit that
 	 * matters is the cap on the whole reply, which is the same either way (#1403).
 	 *
-	 * @since NEXT_VERSION Needs the `base_version` of the read it builds on, and takes keep lines.
+	 * @since 2.8.0 Needs the `base_version` of the read it builds on, and takes keep lines.
 	 * @since 2.5.0 Carries the new body itself; the staged draft and the second call are gone.
 	 * @since 1.12.0 Removed new_content; staged a draft instead of the final plan.
 	 * @since 1.0.0
@@ -907,7 +907,7 @@ class ToolExecutor {
 	 * number. Callers of submit_post_content() already know the post.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Checks `base_version` and rebuilds the body for plan_update.
+	 * @since 2.8.0 Checks `base_version` and rebuilds the body for plan_update.
 	 * @param array $args      Tool arguments: post_id, changes, content, base_version (plan_update), and optionally new_title, status and meta_fields.
 	 * @param int   $user_id   WordPress user ID performing the call.
 	 * @param bool  $from_read Whether this is plan_update, built on a read for an edit.
@@ -1087,7 +1087,7 @@ class ToolExecutor {
 	/**
 	 * The short form of a post's version that a read for an edit gives out.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param \WP_Post|object $post The post.
 	 * @return string
 	 */
@@ -1119,8 +1119,8 @@ class ToolExecutor {
 	 * @since 2.5.0 Applies the plan itself when the permission list allows it.
 	 * @since 2.6.0 An applied change carries `not_saved`, a sentence naming the
 	 *                     fields that were left out.
-	 * @since NEXT_VERSION The change waits on the card once the model has read someone else's writing.
-	 * @since NEXT_VERSION An applied update carries `revisions`, as PostWriter::update() returns them.
+	 * @since 2.8.0 The change waits on the card once the model has read someone else's writing.
+	 * @since 2.8.0 An applied update carries `revisions`, as PostWriter::update() returns them.
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.
 	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval', or the applied change with 'status' => 'applied'.
@@ -1202,7 +1202,7 @@ class ToolExecutor {
 	/**
 	 * Whether a plan is a new post waiting to be saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $plan Stored plan.
 	 * @return bool
 	 */
@@ -1216,7 +1216,7 @@ class ToolExecutor {
 	 * A new post shown beside the chat looks as if it will stay, so it is kept for a week.
 	 * Every other plan, and every plan where that view is switched off, is kept for an hour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array $plan Stored plan.
 	 * @return int Seconds.
 	 */

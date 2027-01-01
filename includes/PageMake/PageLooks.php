@@ -22,35 +22,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * choice. A design is one of the three looks Plume ships with, or one the site has saved, which
  * is a look with its settings changed.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class PageLooks {
 
 	/**
 	 * User meta holding the design a person last chose.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const USER_META = 'plume_page_design';
 
 	/**
 	 * Option that held the site's last used look. Only read now, until a person has chosen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const SITE_OPTION = 'plume_page_look';
 
 	/**
 	 * Whether a design can be chosen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return bool
 	 */
 	public static function enabled(): bool {
 		/**
 		 * Switches the choice of page designs off. Every page is then drawn in the first one.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.8.0
 		 * @param bool $enabled Whether the choice is offered.
 		 */
 		return (bool) \apply_filters( 'plume_page_looks_enabled', true );
@@ -59,14 +59,14 @@ final class PageLooks {
 	/**
 	 * What a design's ID looks like, for REST arguments. Whether it still exists is asked later.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	public const ID_PATTERN = '^(clear|magazine|mosaic|showcase|sidebar|poster|' . PageDesigner::LOOK . '|' . PageDesigns::ID_PATTERN . ')$';
 
 	/**
 	 * The designs a person can choose from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return string[]
 	 */
 	public static function ids(): array {
@@ -76,7 +76,7 @@ final class PageLooks {
 	/**
 	 * What a design draws.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id A design. One that is not there gives the first look.
 	 * @return array{style: string, colour: string, corners: string, spacing: string, headings: string}
 	 */
@@ -89,7 +89,7 @@ final class PageLooks {
 	/**
 	 * The names of the looks Plume ships with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @return array<string, string> Look => name.
 	 */
 	public static function built_in_names(): array {
@@ -106,7 +106,7 @@ final class PageLooks {
 	/**
 	 * What a design is called.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $id A design, which may since have been deleted.
 	 * @return string
 	 */
@@ -117,7 +117,7 @@ final class PageLooks {
 	/**
 	 * The design to draw a new page in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string|null $asked   What was picked for this page, if anything.
 	 * @param int|null    $user_id Whose last choice counts otherwise. Null means the current user.
 	 * @return string One of ids().
@@ -139,7 +139,7 @@ final class PageLooks {
 	/**
 	 * Keep a person's choice for their next page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string   $look    One of ids().
 	 * @param int|null $user_id Person. Null means the current user.
 	 * @return void
@@ -154,7 +154,7 @@ final class PageLooks {
 	/**
 	 * The colour shown beside a design's name: its brand colour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string $colour The design's colour setting.
 	 * @return string `#rrggbb`.
 	 */
@@ -165,7 +165,7 @@ final class PageLooks {
 	/**
 	 * What a button naming a design shows.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string      $id     The design.
 	 * @param string|null $colour The colour to show, when not the design's own today.
 	 * @return array{name: string, swatch: string}
@@ -180,7 +180,7 @@ final class PageLooks {
 	/**
 	 * A fingerprint of the sections a page was built from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param array<int, mixed> $sections Sections as built.
 	 * @return string
 	 */

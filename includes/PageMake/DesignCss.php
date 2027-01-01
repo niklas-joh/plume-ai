@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The form is the one WordPress keeps in a block's own CSS: declarations for the block, then rules
  * such as `& .pl-title{...}`. WordPress splits that text on `&`, so each selector gets its own rule.
  *
- * @since NEXT_VERSION
+ * @since 2.8.0
  */
 final class DesignCss {
 
 	/**
 	 * Longest input read for one block and screen size.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 */
 	private const MAX_LENGTH = 6000;
 
@@ -67,7 +67,7 @@ final class DesignCss {
 	/**
 	 * The allowed part of some CSS, or '' when none of it is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param mixed $css        What the AI wrote for one block and screen size.
 	 * @param bool  $every_width Whether this is all the styling every screen gets, so that nothing
 	 *                           which fixes a number of columns can be allowed.
@@ -124,7 +124,7 @@ final class DesignCss {
 	 * Several pieces of checked CSS as one. A block's own declarations have to come before its first
 	 * rule, or WordPress reads them as part of the rule above them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.8.0
 	 * @param string ...$pieces CSS from clean(), or of the same form. A later piece wins.
 	 * @return string
 	 */

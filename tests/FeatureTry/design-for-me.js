@@ -6,7 +6,7 @@
  * scenario opens the draft, shows what a visitor would see and says how long
  * the design took, whether the editor accepts every block, whether anything is
  * wider than the screen, which fonts the words are in and whether the header
- * went.
+ * went. It also says which look was marked as suggested for a bakery.
  */
 'use strict';
 
@@ -24,6 +24,11 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await designer
 		.getByRole( 'button', { name: 'Designed for you: example' } )
 		.click();
+	// The model that wrote the page says which look suits the business.
+	const marked = await designer
+		.locator( '.plume-designer__suggested' )
+		.locator( '..' )
+		.allInnerTexts();
 	await designer
 		.locator( '.plume-designer__feels .plume-designer__item', {
 			hasText: 'Painted',
@@ -99,6 +104,9 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	) } for the words`;
 	const found = ( yes ) => ( yes ? 'yes' : 'no' );
 	return [
+		`look marked as suggested: ${
+			marked.join( ', ' ).replace( /\s+/g, ' ' ) || 'none'
+		}`,
 		`design took ${ seconds } seconds`,
 		`blocks the editor rejects: ${ invalid }`,
 		`wider than the screen by: ${ wider.join( ', ' ) }`,

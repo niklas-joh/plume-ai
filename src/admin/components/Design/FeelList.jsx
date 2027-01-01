@@ -9,13 +9,21 @@ import { __ } from '@wordpress/i18n';
  * <FeelList feels={ feels } selected="theme" onPick={ setFeel } />
  *
  * @param {Object}   props
- * @param {Array}    props.feels    `{ feel, name, picture }` for each look, from the server.
- * @param {string}   props.selected The look picked.
- * @param {Function} props.onPick   Called with the look's ID.
+ * @param {Array}    props.feels       `{ feel, name, picture }` for each look, from the server.
+ * @param {string}   props.selected    The look picked.
+ * @param {string}   [props.suggested] The look that suits the page's business, to mark.
+ * @param {Function} props.onPick      Called with the look's ID.
  * @return {ReactElement}
  */
-export default function FeelList( { feels, selected, onPick } ) {
+export default function FeelList( { feels, selected, suggested, onPick } ) {
 	const group = useId();
+	// The suggested look stands next to the theme's own, so that a narrow strip shows it.
+	const rank = ( { feel } ) => {
+		if ( 'theme' === feel ) { return 1; }
+		if ( suggested === feel ) { return 2; }
+		return 3;
+	};
+	const ordered = [ ...feels ].sort( ( a, b ) => rank( a ) - rank( b ) );
 
 	return (
 		<fieldset className="plume-designer__feels">
@@ -23,7 +31,7 @@ export default function FeelList( { feels, selected, onPick } ) {
 				{ __( 'Look', 'plume' ) }
 			</legend>
 			<div className="plume-designer__feel-items">
-				{ feels.map( ( { feel, name, picture } ) => (
+				{ ordered.map( ( { feel, name, picture } ) => (
 					// The radio is the control; this only widens its target.
 					// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
 					<div
@@ -46,7 +54,14 @@ export default function FeelList( { feels, selected, onPick } ) {
 								checked={ selected === feel }
 								onChange={ () => onPick( feel ) }
 							/>
-							<span>{ name }</span>
+							<span>
+								{ name }
+								{ suggested === feel && (
+									<em className="plume-designer__suggested">
+										{ __( 'Suggested', 'plume' ) }
+									</em>
+								) }
+							</span>
 						</label>
 					</div>
 				) ) }

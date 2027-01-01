@@ -94,7 +94,7 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {Object}   [props.previews]     Sample address by look, in place of the server's.
  * @param {Object}   [props.page]         The open page: `apply( designId )` puts it into a design.
  * @param {Object}   [props.ownDesign]    `{ name }` of the design the AI has made for this card's page.
- * @param {Object}   [props.designForMe]  `{ uses_credits, examples, feels, fonts, header }` when the AI can be asked to design the page.
+ * @param {Object}   [props.designForMe]  `{ uses_credits, examples, feels, fonts, header, suggested }` when the AI can be asked to design the page.
  * @param {?ReactElement} [props.ownPreview] The page in that design, where the card shows it.
  * @param {Function} [props.onDesign]     Called with the style, `{ colours, fonts, header }`, what stays as the theme has it, and the look.
  * @param {Function} [props.onUsed]       Called once kept with the design and `{ name, swatch }`.
@@ -475,6 +475,7 @@ export default function DesignerModal( {
 		<FeelList
 			feels={ designForMe.feels }
 			selected={ feel }
+			suggested={ designForMe.suggested }
 			onPick={ pickFeel }
 		/>
 	);

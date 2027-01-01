@@ -940,6 +940,9 @@ final class ToolAbilities {
 			'description' => 'Set "light" when the user wants a light page or no dark background. Without it the page uses the theme\'s colours, which may be dark.',
 		];
 
+		// Named by the rules for writing a page, which list the looks.
+		$suggested = [ 'type' => 'string' ];
+
 		return [
 			'name'             => 'plan_page',
 			'description'      => 'Write a new page for the user, who sees a preview card and opens it as a draft in the WordPress editor. Call it whenever the user asks for a page, such as a contact, about or services page, and never plan_post. First call it with only a title, along with any lookups such as pictures: it answers with the rules for writing the page. Then call it again with analysis, sections and to_check. Nothing is saved until the user opens it. One page per message: if several are asked for, make the first and offer the next.'
@@ -947,22 +950,23 @@ final class ToolAbilities {
 				. ( $versions ? ' To make a new version of an existing page, call it once with its ID in from_page and no sections: Plume reads that page and writes the new sections as a separate draft, and the page stays as it is.' : '' ),
 			'parameters'       => [
 				'properties' => [
-					'analysis'   => $analysis,
-					'title'      => $title,
-					'sections'   => $outline,
-					'to_check'   => $outline,
-					'background' => $background,
+					'analysis'       => $analysis,
+					'title'          => $title,
+					'sections'       => $outline,
+					'to_check'       => $outline,
+					'background'     => $background,
+					'suggested_feel' => $suggested,
 				] + $from + $site,
 				'required'   => [ 'title' ],
 			],
 			'model_parameters' => [
 				'properties' => [
-					'analysis'   => $analysis,
-					'title'      => $title,
+					'analysis'       => $analysis,
+					'title'          => $title,
 					// The other fields come with the rules. `title` takes this tool out of strict mode, here
 					// and on any Worker version (StrictSchema sends a schema with a keyword it does not know
 					// as it is). Do not remove it: strict, these objects could hold nothing but type and tone.
-					'sections'   => [
+					'sections'       => [
 						'type'  => 'array',
 						'title' => 'Sections',
 						'items' => [
@@ -973,8 +977,9 @@ final class ToolAbilities {
 							],
 						],
 					],
-					'to_check'   => $check,
-					'background' => $background,
+					'to_check'       => $check,
+					'background'     => $background,
+					'suggested_feel' => $suggested,
 				] + $from + $site,
 				'required'   => [ 'title' ],
 			],

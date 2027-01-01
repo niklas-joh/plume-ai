@@ -195,6 +195,34 @@ describe( 'DesignerModal', () => {
 		width.mockRestore();
 	} );
 
+	it( 'marks the look that suits the business, and picks none of them', async () => {
+		apiFetch.mockResolvedValueOnce( CHOICE );
+		await render( {
+			selected: 'surprise',
+			designForMe: {
+				feels: [
+					LOOKS[ 0 ],
+					{ feel: 'painted', name: 'Painted', picture: '/p.webp' },
+					LOOKS[ 1 ],
+				],
+				suggested: 'playful',
+			},
+		} );
+
+		expect( radio( 'playful' ).parentElement.textContent ).toBe(
+			'PlayfulSuggested'
+		);
+		expect( radio( 'theme' ).parentElement.textContent ).toBe( 'My theme' );
+		expect( radio( 'theme' ).checked ).toBe( true );
+		// It comes straight after the theme's own, where a narrow screen shows it.
+		expect(
+			Array.from(
+				container.querySelectorAll( '.plume-designer__feels input' ),
+				( input ) => input.value
+			)
+		).toEqual( [ 'theme', 'playful', 'painted' ] );
+	} );
+
 	it( 'keeps the theme’s fonts for a look where none can be added', async () => {
 		const onDesign = jest.fn();
 		apiFetch.mockResolvedValueOnce( CHOICE );

@@ -83,9 +83,10 @@ final class PageRequest {
 	 * The tool that takes a page.
 	 *
 	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $extra Further properties a caller asks for, none of them required.
 	 * @return array<string, mixed>
 	 */
-	private static function tool(): array {
+	public static function tool( array $extra = [] ): array {
 		$string = [ 'type' => 'string' ];
 
 		return [
@@ -101,7 +102,7 @@ final class PageRequest {
 						'description' => 'Up to 8 details the person still has to fill in.',
 						'items'       => PageTools::check_item_schema(),
 					],
-				],
+				] + $extra,
 				'required'             => [ 'sections' ],
 				'additionalProperties' => false,
 			],

@@ -149,6 +149,8 @@ Make pages in new designs, create featured images with your Plume credits, and o
 * **General**: *New*: Ask Plume for a page, see it styled in your theme, then open it in the WordPress editor to finish and publish.
 * **General**: *New*: Check a new page at a glance, with the gaps still to fill in and each link shown so you can follow them.
 * **General**: *Fix*: Get pages with an opening heading that builds on the page title, so visitors read something useful from the first line.
+* **General**: *Fix*: Ask Plume to sort out a title that shows twice on a page it made, and see which of the two comes from your theme.
+* **General**: *Fix*: Get times written in digits, such as 8:00, in the pages Plume writes and changes.
 * **General**: *Fix*: Ask Plume for a light page from the chat and get one, even when your site's theme is dark.
 * **General**: *Fix*: Spot links at a glance in the pages Plume builds, with a clear underline in coloured sections and tables.
 * **General**: *Fix*: See a clear button to all your chats on the Plume home screen.

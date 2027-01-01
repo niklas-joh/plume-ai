@@ -115,6 +115,7 @@ Make pages in new designs, create featured images with your Plume credits, and o
 * **Editor**: *New*: Chat with Plume beside your post and pick up the same conversation in the editor or on Plume's own screen whenever it suits you.
 * **Editor**: *Fix*: Keep your conversation when you open a page or post in the editor, whether you are on a computer or a phone.
 * **Images**: *New*: Make featured images with your Plume credits, no key to set up, and see the credit cost before you press the button.
+* **Images**: *New*: Remove the background from a photo in your Media Library with one button, free on every plan.
 * **Images**: *New*: Pick the AI that makes your pictures, with Google Gemini as the recommended choice, and check or change your selection in Settings.
 * **Images**: *Fix*: Keep picture making in check on busy sites, with a shared limit of 100 pictures an hour for an AI connected in WordPress.
 * **Images**: *Fix*: Get pictures in the shape you have chosen when using your own OpenAI key.
@@ -129,6 +130,7 @@ Make pages in new designs, create featured images with your Plume credits, and o
 * **AI services**: *Fix*: See clearly when the AI connected in WordPress cannot answer, with a pointer to where you can check it.
 * **Settings**: *New*: Find Plume straight from the Plugins screen, alongside the rest of your site's tools.
 * **Settings**: *New*: See when version 3.0 is planned, at the end of January 2027, and start getting ready at your own pace.
+* **General**: *New*: Let Plume design a new page for you, in one of six styles or as a surprise, on WordPress 7.0 and up.
 * **General**: *New*: Choose from six page designs, each with its own layout: Clear, Magazine, Mosaic, Showcase with pictures from edge to edge, Sidebar with a coloured rail beside your words, and Poster with very large type.
 * **General**: *New*: Find Plume AI under its new name, Plume AI Agent, your assistant that writes posts, builds pages and handles SEO when you ask.
 * **General**: *New*: Decide who on your site can use Plume, from every contributor to administrators only.

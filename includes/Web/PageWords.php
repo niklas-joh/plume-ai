@@ -122,15 +122,30 @@ final class PageWords {
 
 		$text = (string) preg_replace( '/[^\S\n]+/u', ' ', $text );
 		$text = (string) preg_replace( '/ ?\n[ \n]*/u', "\n", $text );
-		// A new line, without the marks of empty cells at the end of one row or the start of the next.
-		$text = (string) preg_replace( '/(?:[ \n]*\x1F)*[ \n]*\x1E(?:[ \n]*\x1F)*/', "\n", $text );
-		// Cells of one row share its line, also where each holds a paragraph of its own.
-		$text = (string) preg_replace( '/[ \n]*\x1F[ \n]*/', ' | ', $text );
+		// The marks of cells and rows, each run of them in one pass so that a huge table cannot slow it down.
+		$text = (string) preg_replace_callback( '/[ \n]*+(?:[\x1E\x1F][ \n]*+)++/', [ self::class, 'between' ], $text );
 		$text = (string) preg_replace( '/ ?\n[ \n]*/', "\n", $text );
+		// The marks between cells, where no cell follows.
+		$text = (string) preg_replace( '/(?<![ |])(?: \|)++ ?$/m', '', $text );
 		// List items and headings with nothing left in them.
 		$text = (string) preg_replace( '/^(?:-|##) ?(?:\n|$)/m', '', $text );
 
 		return trim( $text );
+	}
+
+	/**
+	 * What stands between two cells: cells of one row share its line, also where each holds a
+	 * paragraph of its own. The empty cells at the end of a row are dropped.
+	 *
+	 * @param array<int,string> $found The marks and the space around them.
+	 */
+	private static function between( array $found ): string {
+		$row = strrpos( $found[0], self::ROW );
+
+		return false === $row
+			? str_repeat( ' |', substr_count( $found[0], self::CELL ) ) . ' '
+			// Empty cells that start a row keep the next one under its own heading.
+			: "\n" . str_repeat( '| ', substr_count( $found[0], self::CELL, $row ) );
 	}
 
 	/**

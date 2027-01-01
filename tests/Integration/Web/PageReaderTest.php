@@ -110,7 +110,7 @@ class PageReaderTest extends IntegrationTestCase {
 			. '<tr><td></td><td><p>Closed Sunday</p></td></tr><tr><td><div>Tue</div></td><td><div>9:00</div></td></table>'
 			. '<a class="skip-link visually-hidden" href="#main">Skip to content</a><div id="WIX_ADS">Built on Wix</div><p>After</p>';
 
-		$this->assertSame( "Mon | 10:00\nClosed Sunday\nTue | 9:00\nAfter", PageWords::from_html( $html ) );
+		$this->assertSame( "Mon | 10:00\n| Closed Sunday\nTue | 9:00\nAfter", PageWords::from_html( $html ) );
 	}
 
 	public function test_an_unclosed_contact_link_is_flushed_when_a_new_one_opens(): void {

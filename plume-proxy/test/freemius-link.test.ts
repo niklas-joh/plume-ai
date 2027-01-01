@@ -43,7 +43,7 @@ function stubFreemius( install: Json | number = {}, licence: Json | number = {} 
 		}
 		const body = isInstall
 			? { id: '777', plugin_id: '47394', url: PII_URL, license_id: '888', is_active: true, is_uninstalled: false, ...spec }
-			: { id: '888', plugin_id: '47394', plan_id: '1', is_cancelled: false, environment: 0, expiration: '2027-01-01 00:00:00', ...spec };
+			: { id: '888', plugin_id: '47394', plan_id: '1', is_cancelled: false, environment: 0, expiration: '2099-01-01 00:00:00', ...spec };
 		return new Response( JSON.stringify( body ), { status: 200 } );
 	} );
 	vi.stubGlobal( 'fetch', fetchMock );

@@ -70,6 +70,13 @@ final class Freemius {
 	public const ACCOUNT_PAGE = 'plume-pro-account';
 
 	/**
+	 * Slug that identifies this plugin to the Freemius SDK.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SLUG = 'plume-pro';
+
+	/**
 	 * The started SDK instance.
 	 *
 	 * @var \Freemius|null
@@ -93,8 +100,8 @@ final class Freemius {
 			self::$instance = fs_dynamic_init(
 				[
 					'id'               => self::product_id(),
-					'slug'             => 'plume-pro',
-					'premium_slug'     => 'plume-pro',
+					'slug'             => self::SLUG,
+					'premium_slug'     => self::SLUG,
 					'type'             => 'plugin',
 					'public_key'       => self::public_key(),
 					'is_premium'       => true,

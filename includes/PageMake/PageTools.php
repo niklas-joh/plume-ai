@@ -40,6 +40,13 @@ final class PageTools {
 	private const DETAIL_MAX = 200;
 
 	/**
+	 * What the model does with a page that rests on another website, which nothing here can read.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const WORDS_FIRST = 'Plume cannot read other websites. When the page should take its words or facts from one and those words are not in the chat, do not write it: ask the person to paste them here. A link to put on the page, an address only mentioned in passing, or an address on this site changes nothing.';
+
+	/**
 	 * JSON Schema for one `to_check` item — `{label, text}` — shared across the page-change and
 	 * new-version tools and `plan_page` so the shape cannot drift between them.
 	 *
@@ -74,6 +81,8 @@ final class PageTools {
 		$rules = [
 			'Nothing is written yet. Call plan_page again with title, analysis, sections and to_check, following these rules.',
 			SectionList::guide(),
+			// After the guide, so that its placeholder words are not taken to cover a site nobody pasted.
+			self::WORDS_FIRST,
 			SectionList::field_shapes(),
 			'If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.',
 			ThemePages::title_rule(),

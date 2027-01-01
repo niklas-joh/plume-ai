@@ -39,6 +39,12 @@ final class PageWords {
 	private const VOID = [ 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' ];
 
 	/**
+	 * Stand for the end of a table cell and of a row until the whole page is read.
+	 */
+	private const CELL = "\x1F";
+	private const ROW  = "\x1E";
+
+	/**
 	 * The words of a page.
 	 *
 	 * @since NEXT_VERSION
@@ -106,7 +112,9 @@ final class PageWords {
 			} elseif ( 'LI' === $tag ) {
 				$text .= $closer ? "\n" : "\n- ";
 			} elseif ( 'TD' === $tag || 'TH' === $tag ) {
-				$text .= $closer ? ' | ' : '';
+				$text .= $closer ? self::CELL : '';
+			} elseif ( 'TR' === $tag || 'TABLE' === $tag ) {
+				$text .= self::ROW;
 			} elseif ( in_array( $tag, self::BLOCKS, true ) ) {
 				$text .= "\n";
 			}
@@ -114,10 +122,13 @@ final class PageWords {
 
 		$text = (string) preg_replace( '/[^\S\n]+/u', ' ', $text );
 		$text = (string) preg_replace( '/ ?\n[ \n]*/u', "\n", $text );
-		// The marks between cells, where no cell follows.
-		$text = (string) preg_replace( '/(?<=\S)(?: ?\|)+ ?$/m', '', $text );
+		// A new line, without the marks of empty cells at the end of one row or the start of the next.
+		$text = (string) preg_replace( '/(?:[ \n]*\x1F)*[ \n]*\x1E(?:[ \n]*\x1F)*/', "\n", $text );
+		// Cells of one row share its line, also where each holds a paragraph of its own.
+		$text = (string) preg_replace( '/[ \n]*\x1F[ \n]*/', ' | ', $text );
+		$text = (string) preg_replace( '/ ?\n[ \n]*/', "\n", $text );
 		// List items and headings with nothing left in them.
-		$text = (string) preg_replace( '/^(?:-|##)(?: \|)* ?(?:\n|$)/m', '', $text );
+		$text = (string) preg_replace( '/^(?:-|##) ?(?:\n|$)/m', '', $text );
 
 		return trim( $text );
 	}
@@ -146,7 +157,11 @@ final class PageWords {
 		return null !== $tags->get_attribute( 'hidden' )
 			|| 'true' === $tags->get_attribute( 'aria-hidden' )
 			|| 1 === preg_match( '/display\s*:\s*none/i', (string) $tags->get_attribute( 'style' ) )
-			|| true === $tags->has_class( 'screen-reader-text' );
+			// A site builder's own advert is not the page's words.
+			|| 'WIX_ADS' === $tags->get_attribute( 'id' )
+			|| true === $tags->has_class( 'screen-reader-text' )
+			|| true === $tags->has_class( 'visually-hidden' )
+			|| true === $tags->has_class( 'sr-only' );
 	}
 
 	/**

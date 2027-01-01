@@ -105,6 +105,14 @@ class PageReaderTest extends IntegrationTestCase {
 		$this->assertSame( "01353 000000\nBun | 2.80", PageWords::from_html( $html ) );
 	}
 
+	public function test_cells_holding_paragraphs_share_the_line_of_their_row(): void {
+		$html = '<table><tr><td><p>Mon</p></td><td><p>10:00</p></td><td></td></tr>'
+			. '<tr><td></td><td><p>Closed Sunday</p></td></tr><tr><td><div>Tue</div></td><td><div>9:00</div></td></table>'
+			. '<a class="skip-link visually-hidden" href="#main">Skip to content</a><div id="WIX_ADS">Built on Wix</div><p>After</p>';
+
+		$this->assertSame( "Mon | 10:00\nClosed Sunday\nTue | 9:00\nAfter", PageWords::from_html( $html ) );
+	}
+
 	public function test_an_unclosed_contact_link_is_flushed_when_a_new_one_opens(): void {
 		$html  = '<html><body><main><p><a href="tel:+1">call us<a href="mailto:a@b.com">email us</a></p></main></body></html>';
 		$words = PageWords::from_html( $html );

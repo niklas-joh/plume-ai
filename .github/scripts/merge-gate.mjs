@@ -182,9 +182,10 @@ export const SENSITIVE = [
 	},
 	{
 		// Sign-in, sites kept out, what a site may use and which AI provider
-		// answers it. The owner merges every change to these, so a way round
-		// them cannot merge on the agents' word alone.
-		re: /^plume-proxy\/src\/(auth|signature|challenge|registration)\.ts$|^includes\/Proxy\/(SiteRegistration|LicenceLink)\.php$/,
+		// answers it. The owner merges every change to the files listed here.
+		// The Worker's index.ts also calls these checks but changes too often
+		// to hold, so a change there still rests on the security review.
+		re: /^plume-proxy\/src\/(auth|signature|challenge|registration)\.ts$|^includes\/Proxy\/(SiteRegistration|LicenceLink)\.php$|^includes\/Admin\/ActivationVerifyRestController\.php$/,
 		why: 'sign-in, request signing, site registration or licence link',
 		owner: true,
 	},
@@ -194,7 +195,7 @@ export const SENSITIVE = [
 		owner: true,
 	},
 	{
-		re: /^plume-proxy\/src\/(credits|usageCounter|registrationQuota|flatFeatures|tierSync)\.ts$/,
+		re: /^plume-proxy\/src\/(credits|usageCounter|usageStore|registrationQuota|rateLimit|flatFeatures|tierSync)\.ts$/,
 		why: 'credits, usage quotas or plan updates',
 		owner: true,
 	},
@@ -208,6 +209,12 @@ export const SENSITIVE = [
 		// answer is not here, nor is the rest of Licensing/.
 		re: /^includes\/Payments\/|^plume-proxy\/src\/freemius\/|^plume-pro\/includes\/Licensing\/(Freemius|ManagedLink|UpdateGuard)\.php$/,
 		why: 'payments or how a licence is fetched',
+		owner: true,
+	},
+	{
+		// How the site fetches its plan, and where users' API keys are stored.
+		re: /^includes\/(Tiers\/(TierSync|WorkerConfig)|Settings\/ProviderSettings)\.php$/,
+		why: 'plan fetching or stored API keys',
 		owner: true,
 	},
 	{

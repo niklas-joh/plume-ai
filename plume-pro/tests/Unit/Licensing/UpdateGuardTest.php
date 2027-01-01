@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests for holding back a Plume Pro update that needs a newer WordPress.
+ * Unit tests for holding back a Plume Pro update that cannot be installed.
  *
  * @package Plume\Pro\Tests\Unit\Licensing
  */
@@ -12,6 +12,7 @@ namespace Plume\Pro\Tests\Unit\Licensing;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\UpdateGuard;
 
 /**
@@ -104,5 +105,100 @@ class UpdateGuardTest extends TestCase {
 	public function test_the_licence_page_is_unchanged_when_no_release_is_held_back(): void {
 		$this->assertSame( 'page', UpdateGuard::explain( 'page', false ) );
 		$this->assertSame( 'page', UpdateGuard::explain( 'page', (object) [ 'requires_platform_version' => '6.9' ] ) );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_without_an_active_licence_the_details_window_links_to_it_instead_of_updating(): void {
+		$this->start_sdk( false );
+		$details = self::details( [ 'changelog' => '<ul></ul>', 'description' => 'About' ] );
+
+		$shown = UpdateGuard::explain_in_details( $details, 'plugin_information', (object) [ 'slug' => 'plume-pro' ] );
+
+		$this->assertObjectNotHasProperty( 'download_link', $shown, 'WordPress draws the button only with a download.' );
+		foreach ( $shown->sections as $section ) {
+			$this->assertStringStartsWith( '<p><a href="https://example.test/licence">Activate or renew your Plume Pro licence', $section );
+		}
+		$this->assertStringEndsWith( '<ul></ul>', $shown->sections['changelog'] );
+		$this->assertObjectHasProperty( 'download_link', $details, 'The answer passed in is left as it was.' );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_without_an_active_licence_a_release_with_no_readme_still_says_why(): void {
+		$this->start_sdk( false );
+
+		$shown = UpdateGuard::explain_in_details( self::details( [] ), 'plugin_information', (object) [ 'slug' => 'plume-pro' ] );
+
+		$this->assertSame( [ 'description' ], array_keys( $shown->sections ) );
+		$this->assertStringContainsString( 'Plume Pro licence', $shown->sections['description'] );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_with_an_active_licence_the_details_window_is_unchanged(): void {
+		$this->start_sdk( true );
+		$details = self::details( [ 'description' => 'About' ] );
+
+		$this->assertSame( $details, UpdateGuard::explain_in_details( $details, 'plugin_information', (object) [ 'slug' => 'plume-pro' ] ) );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_other_answers_are_left_alone(): void {
+		$this->start_sdk( false );
+		$pro     = (object) [ 'slug' => 'plume-pro' ];
+		$details = self::details( [ 'description' => 'About' ] );
+		$current = self::details( [ 'description' => 'About' ], PLUME_PRO_VERSION );
+
+		$this->assertSame( $details, UpdateGuard::explain_in_details( $details, 'plugin_information', (object) [ 'slug' => 'other' ] ) );
+		$this->assertSame( $details, UpdateGuard::explain_in_details( $details, 'query_plugins', $pro ) );
+		$this->assertSame( $current, UpdateGuard::explain_in_details( $current, 'plugin_information', $pro ), 'With nothing newer there is nothing to explain.' );
+		$this->assertFalse( UpdateGuard::explain_in_details( false, 'plugin_information', $pro ) );
+	}
+
+	public function test_while_the_sdk_is_not_started_the_details_window_is_unchanged(): void {
+		$details = self::details( [ 'description' => 'About' ] );
+
+		$this->assertSame( $details, UpdateGuard::explain_in_details( $details, 'plugin_information', (object) [ 'slug' => 'plume-pro' ] ) );
+	}
+
+	/**
+	 * The details window answer as the Freemius SDK leaves it.
+	 *
+	 * @param array<string, string> $sections Readme sections.
+	 * @param string                $version  Offered version.
+	 * @return object
+	 */
+	private static function details( array $sections, string $version = '99.0.0' ): object {
+		return (object) [
+			'version'       => $version,
+			'download_link' => 'https://api.freemius.com/download.zip',
+			'sections'      => $sections,
+		];
+	}
+
+	/**
+	 * Put a stand-in for the started SDK in place.
+	 *
+	 * Call it in a separate process: it declares the SDK's class.
+	 *
+	 * @param bool $licensed Whether the site has an active licence.
+	 * @return void
+	 */
+	private function start_sdk( bool $licensed ): void {
+		Functions\when( 'esc_html__' )->returnArg();
+		Functions\when( 'esc_url' )->returnArg();
+		eval( 'class Freemius { public static $licensed = false; public function has_any_active_valid_license() { return self::$licensed; } public function is_activation_mode() { return false; } public function get_account_url() { return "https://example.test/licence"; } }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the SDK class.
+		\Freemius::$licensed = $licensed;
+		( new \ReflectionProperty( Freemius::class, 'instance' ) )->setValue( null, new \Freemius() );
 	}
 }

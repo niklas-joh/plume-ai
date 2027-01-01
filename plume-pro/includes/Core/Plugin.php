@@ -77,6 +77,8 @@ final class Plugin {
 		// Filtered on read, not on save, so the answer follows this request's WordPress version
 		// and covers every place that writes the list, the Freemius SDK included.
 		add_filter( 'site_transient_update_plugins', [ UpdateGuard::class, 'remove_unusable_update' ] );
+		// Priority 20: after the Freemius SDK has filled in the details window at 10.
+		add_filter( 'plugins_api', [ UpdateGuard::class, 'explain_in_details' ], 20, 3 );
 		// The same hook register_deactivation_hook() adds, written out so it needs no function that a
 		// unit test would have to stub. Removes Plume Pro's scheduled work when it is switched off.
 		add_action( 'deactivate_' . PLUME_PRO_BASENAME, [ self::class, 'deactivate' ] );

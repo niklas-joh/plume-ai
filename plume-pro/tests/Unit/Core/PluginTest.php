@@ -48,6 +48,8 @@ class PluginTest extends TestCase {
 		$this->assertNotFalse( has_action( 'plume_loaded', [ Plugin::class, 'on_plume_loaded' ] ) );
 		$this->assertSame( 20, has_action( 'plugins_loaded', [ Compat::class, 'maybe_notice' ] ) );
 		$this->assertNotFalse( has_filter( 'site_transient_update_plugins', [ \Plume\Pro\Licensing\UpdateGuard::class, 'remove_unusable_update' ] ) );
+		// After the Freemius SDK, which answers at 10.
+		$this->assertSame( 20, has_filter( 'plugins_api', [ \Plume\Pro\Licensing\UpdateGuard::class, 'explain_in_details' ] ) );
 		$this->assertNotFalse( has_action( 'init', [ Plugin::class, 'load_textdomain' ] ) );
 		$this->assertFalse( has_action( 'admin_init', [ PrivacyPolicy::class, 'add_content' ] ) );
 	}
